@@ -1903,6 +1903,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Signed updates from the static latest.json on GitHub Releases.
+        // Dormant until a release sets TAURI_SIGNING_PRIVATE_KEY — see
+        // docs/RELEASE.md. Nothing phones home on its own: the UI only
+        // checks when the user asks.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app
                 .path()
