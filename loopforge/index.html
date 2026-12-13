@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LoopForge v0.3</title>
+<style>
+body{background:#0b0e14;color:#e6f1ff;font-family:ui-monospace,Menlo,Consolas,monospace;margin:0;padding:24px}
+h1{letter-spacing:.2em;color:#39ffcc;margin:0 0 4px}
+.sub{color:#8aa0b8;margin-bottom:20px}
+.card{background:#121826;border:1px solid #22304d;border-radius:12px;padding:16px;max-width:720px}
+label{display:block;color:#8aa0b8;font-size:12px;letter-spacing:.15em;margin:14px 0 6px}
+select,input{width:100%;background:#0b0e14;color:#e6f1ff;border:1px solid #2b3d5f;border-radius:8px;padding:10px;font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+button{background:#39ffcc;color:#04120c;border:0;border-radius:8px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;margin:16px 8px 0 0}
+button.ghost{background:transparent;color:#39ffcc;border:1px solid #39ffcc}
+#status{color:#ffb86b;margin-top:14px;min-height:1.2em}
+</style></head><body>
+<h1>LOOPFORGE</h1><div class="sub">local loop generator v0.3 — prompt-steered, exact bars, exact BPM</div>
+<div class="card">
+<label>PROMPT (steers vibe, BPM, key — try "deep dub 74 bpm in G")</label>
+<input id="prompt" placeholder="upbeat roots reggae, one-drop, warm bass, 82 bpm">
+<label>ENGINE</label>
+<select id="engine">
+<option value="procedural">Procedural (built in, instant, no download)</option>
+<option value="ace-step">ACE-Step 1.5 Turbo — MIT, 6.2 GB, full tracks (v0.3 slot)</option>
+<option value="stable-audio">Stable Audio 3 Small — Stability Community, 1.6 GB, loops/SFX (v0.3 slot)</option>
+<option value="magenta">Magenta RealTime 2 Small — CC-BY-4.0, 1.3 GB, light/CPU (v0.3 slot)</option>
+</select>
+<div id="engineNote" style="color:#8aa0b8;font-size:12px;margin-top:6px"></div>
+<label>VIBE</label>
+<select id="vibe"><option value="reggae">Reggae</option><option value="dub">Dub</option>
+<option value="metalcore">Metalcore</option><option value="ambient">Ambient</option></select>
+<div class="row">
+<div><label>BPM</label><input id="bpm" type="number" value="82" min="50" max="200"></div>
+<div><label>KEY</label><select id="key"></select></div>
+<div><label>BARS</label><select id="bars"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></div>
+</div>
+<div class="row">
+<div><label>SWING %</label><input id="swing" type="number" value="12" min="0" max="60"></div>
+<div><label>HUMANISE %</label><input id="human" type="number" value="20" min="0" max="100"></div>
+<div><label>ENERGY %</label><input id="energy" type="number" value="60" min="0" max="100"></div>
+</div>
+<label>SEED (same seed = same loop)</label><input id="seed" type="number" value="1523">
+<div><button id="play">▶ GENERATE + PLAY</button>
+<button id="stop" class="ghost">STOP</button>
+<button id="export" class="ghost">EXPORT WAV</button><button id="vary" class="ghost">VARIATION ↻</button></div>
+<canvas id="wave" width="680" height="90" style="width:100%;margin-top:16px;background:#0b0e14;border:1px solid #22304d;border-radius:8px"></canvas>
+<label>LAYERS</label>
+<div id="layers" style="display:flex;gap:14px;flex-wrap:wrap">
+<label style="margin:0"><input type="checkbox" id="layDrums" checked style="width:auto"> drums</label>
+<label style="margin:0"><input type="checkbox" id="layBass" checked style="width:auto"> bass</label>
+<label style="margin:0"><input type="checkbox" id="layChords" checked style="width:auto"> chords</label>
+<label style="margin:0"><input type="checkbox" id="layLead" checked style="width:auto"> lead/texture</label>
+</div>
+<div id="status"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+NOTES.forEach((n,i)=>{const o=document.createElement('option');o.value=i;o.textContent=n+' minor';if(i===9)o.selected=true;$('key').appendChild(o)});
+function rng(seed){let s=seed>>>0||1;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+const mf=m=>440*Math.pow(2,(m-69)/12);
+// progressions in semitone offsets from root (minor)
+const PROG={reggae:[0,-4,3,-2],dub:[0,0,-4,-2],metalcore:[0,0,1,0],ambient:[0,-4,8,3]};
+function schedule(ctx,dest,opt){
+  const {vibe,bpm,key,bars,seed,layers,swing=12,human=20,energy=60}=opt, rand=rng(seed); const E=energy/100; const L=layers||{drums:1,bass:1,chords:1,lead:1};
+  const spb=60/bpm, step=spb/4, total=bars*16;
+  const root=45+key; // A2-ish region
+  const prog=PROG[vibe];
+  const noiseBuf=ctx.createBuffer(1,ctx.sampleRate*0.5,ctx.sampleRate);
+  const nd=noiseBuf.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  function env(g,t,a,peak,dur){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+dur)}
+  function kick(t,v=1){if(!L.drums)return;const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(45,t+.12);env(g,t,.002,.9*v,.25);o.connect(g).connect(dest);o.start(t);o.stop(t+.3)}
+  function hat(t,open=false,v=.25){if(!L.drums)return;const s=ctx.createBufferSource();s.buffer=noiseBuf;const f=ctx.createBiquadFilter();f.type='highpass';f.frequency.value=7000;const g=ctx.createGain();env(g,t,.001,v,open?.3:.05);s.connect(f).connect(g).connect(dest);s.start(t);s.stop(t+.35)}
+  function snare(t,v=.6){if(!L.drums)return;const s=ctx.createBufferSource();s.buffer=noiseBuf;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;const g=ctx.createGain();env(g,t,.001,v,.18);s.connect(f).connect(g).connect(dest);s.start(t);s.stop(t+.2)}
+  function tone(t,midi,dur,type='sine',v=.3,lp=4000,layer='chords'){if(!L[layer])return;const o=ctx.createOscillator();o.type=type;o.frequency.value=mf(midi);const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;const g=ctx.createGain();env(g,t,.01,v,dur);o.connect(f).connect(g).connect(dest);o.start(t);o.stop(t+dur+.05)}
+  for(let i=0;i<total;i++){
+    const bar=Math.floor(i/16), s16=i%16; const t=i*step+(s16%2?step*swing/100:0)+(rand()-.5)*step*.12*(human/100);
+    const chord=root+prog[bar%prog.length];
+    if(vibe==='reggae'||vibe==='dub'){
+      if(s16===8)kick(t); if(s16===8)snare(t,.5); // one drop
+      if(s16%4===2)hat(t,false,.1+.14*E); if(s16%2===0)hat(t,false,.04+.06*E); if(E>.7&&s16%2===1)hat(t,false,.05);
+      if(s16===0||s16===6||s16===10)tone(t,chord-12,step*3,'sine',.5,600,'bass'); // bass
+      if(s16%4===2)[0,3,7].forEach(n=>tone(t,chord+12+n,step*1.5,'triangle',.12,2500)); // skank
+      if(vibe==='dub'&&s16===14)tone(t,chord+24,step*4,'sine',.08,3000,'lead');
+    }else if(vibe==='metalcore'){
+      if(s16%4===0||s16===10||s16===11)kick(t,1);
+      if(s16===4||s16===12)snare(t,.8);
+      if(s16%2===0)hat(t,s16===14,.2);
+      if(s16%2===0)tone(t,chord-12,step*1.8,'sawtooth',.28,900,'bass'); // chug bass
+      if(s16===0)[0,7,12].forEach(n=>tone(t,chord+n,spb*4,'sawtooth',.07,1800));
+    }else{ // ambient
+      if(s16===0)[0,3,7,14].forEach(n=>tone(t,chord+12+n,spb*4,'sine',.09,1600));
+      if(s16%4===0)tone(t,chord-12,spb*2,'sine',.35,500,'bass');
+      if(rand()<.25)tone(t,chord+24+[0,3,7,10][Math.floor(rand()*4)],step*3,'triangle',.07,3000,'lead');
+    }
+  }
+  return total*step;
+}
+function opts(){return{vibe:$('vibe').value,bpm:+$('bpm').value,key:+$('key').value,bars:+$('bars').value,seed:+$('seed').value,swing:+$('swing').value,human:+$('human').value,energy:+$('energy').value,layers:{drums:$('layDrums').checked,bass:$('layBass').checked,chords:$('layChords').checked,lead:$('layLead').checked}}}
+let actx,srcNode;
+$('play').onclick=async()=>{
+  stop();
+  parsePrompt(); const o=opts(), dur=o.bars*4*60/o.bpm;
+  const off=new OfflineAudioContext(2,Math.ceil(44100*dur),44100);
+  const comp=off.createDynamicsCompressor();
+  comp.threshold.value=-14;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.18;
+  const master=off.createGain();master.gain.value=.9;
+  const verb=off.createConvolver();const ir=off.createBuffer(2,off.sampleRate*.7,off.sampleRate);
+  for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2.4)}
+  verb.buffer=ir;const wet=off.createGain();wet.gain.value=o.vibe==='dub'?.35:o.vibe==='ambient'?.4:.14;
+  const bus=off.createGain();bus.connect(comp).connect(master).connect(off.destination);
+  bus.connect(verb).connect(wet).connect(master);
+  schedule(off,bus,o);
+  const buf=await off.startRendering();
+  actx=new AudioContext(); srcNode=actx.createBufferSource();
+  srcNode.buffer=buf; srcNode.loop=true; srcNode.connect(actx.destination); srcNode.start();
+  window._buf=buf; drawWave(buf);
+  $('status').textContent=`${o.vibe} · ${o.bpm} BPM · ${o.bars} bars · ${dur.toFixed(2)}s loop playing`;
+};
+function stop(){if(srcNode){try{srcNode.stop()}catch(e){}srcNode=null}if(actx)actx.close()}
+$('stop').onclick=()=>{stop();$('status').textContent='stopped'};
+function wavBlob(buf){
+  const n=buf.length,ch=2,bytes=44+n*ch*2,ab=new ArrayBuffer(bytes),v=new DataView(ab);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  ws(0,'RIFF');v.setUint32(4,bytes-8,true);ws(8,'WAVEfmt ');v.setUint32(16,16,true);
+  v.setUint16(20,1,true);v.setUint16(22,ch,true);v.setUint32(24,buf.sampleRate,true);
+  v.setUint32(28,buf.sampleRate*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);
+  ws(36,'data');v.setUint32(40,n*ch*2,true);
+  const L=buf.getChannelData(0),R=buf.numberOfChannels>1?buf.getChannelData(1):L;
+  let o=44;for(let i=0;i<n;i++){for(const s of[L[i],R[i]]){const c=Math.max(-1,Math.min(1,s));v.setInt16(o,c<0?c*32768:c*32767,true);o+=2}}
+  return new Blob([ab],{type:'audio/wav'});
+}
+$('export').onclick=async()=>{
+  if(!window._buf)await $('play').onclick();
+  const o=opts(),a=document.createElement('a');
+  a.href=URL.createObjectURL(wavBlob(window._buf));
+  a.download=`loopforge-${o.vibe}-${o.bpm}bpm-${o.bars}bars-seed${o.seed}.wav`;a.click();
+  $('status').textContent='WAV exported — drop it in your DAW, it is exact bars';
+};
+
+const ENGINES={
+ procedural:'Built-in procedural engine. Instant, offline, no download. AI slots below download on first use, licence shown first.',
+ 'ace-step':'ACE-Step 1.5 Turbo · MIT licence · 6.2 GB download · 12 GB RAM, 8 GB VRAM for GPU else CPU. Engine slot ready; model runner lands next build. Procedural engine used until then.',
+ 'stable-audio':'Stable Audio 3 Small · Stability AI Community License (free under US$1M revenue) · 1.6 GB · loops, samples, SFX. Engine slot ready; model runner lands next build.',
+ magenta:'Magenta RealTime 2 Small · CC-BY-4.0 (attribution) · 1.3 GB · CPU-friendly. Engine slot ready; model runner lands next build.'};
+$('engine').onchange=()=>$('engineNote').textContent=ENGINES[$('engine').value];
+$('engine').onchange();
+function parsePrompt(){
+  const p=$('prompt').value.toLowerCase(); if(!p)return;
+  if(/dub/.test(p))$('vibe').value='dub';
+  else if(/reggae|one.?drop|skank|roots/.test(p))$('vibe').value='reggae';
+  else if(/metal|breakdown|chug|djent/.test(p))$('vibe').value='metalcore';
+  else if(/ambient|pad|chill|lofi|lo-fi|night/.test(p))$('vibe').value='ambient';
+  const bpm=p.match(/(\d{2,3})\s*bpm/); if(bpm)$('bpm').value=Math.min(200,Math.max(50,+bpm[1]));
+  const km=p.match(/\bin\s+([a-g])(#| sharp)?(?![a-z])/);
+  if(km){const base={c:0,d:2,e:4,f:5,g:7,a:9,b:11}[km[1]]+(km[2]?1:0);$('key').value=base%12}
+  if(/half.?time/.test(p)&&!bpm)$('bpm').value=70;
+  if(/upbeat|driving|fast/.test(p)&&!bpm)$('bpm').value=104;
+  if(/deep|slow|heavy/.test(p)&&!bpm)$('bpm').value=74;
+}
+$('prompt').addEventListener('change',parsePrompt);
+function drawWave(buf){
+  const c=$('wave'),x=c.getContext('2d'),d=buf.getChannelData(0);
+  x.clearRect(0,0,c.width,c.height);x.strokeStyle='#39ffcc';x.beginPath();
+  const step=Math.floor(d.length/c.width);
+  for(let i=0;i<c.width;i++){let mx=0;for(let j=0;j<step;j+=Math.max(1,step>>4))mx=Math.max(mx,Math.abs(d[i*step+j]||0));
+    const y=mx*c.height/2;x.moveTo(i,c.height/2-y);x.lineTo(i,c.height/2+y)}
+  x.stroke();
+}
+$('vary').onclick=()=>{$('seed').value=+$('seed').value+1;$('play').onclick()};
+</script></body></html>
