@@ -739,6 +739,9 @@ pub struct SetupInfo {
     missing_bytes: u64,
     missing_count: usize,
     ready: bool,
+    /// Every file in the tier, with size and licence — shown before the
+    /// download starts, per the licence-first rule.
+    files: Vec<models::ModelFile>,
 }
 
 #[tauri::command]
@@ -760,6 +763,7 @@ async fn setup_info(
             missing_bytes: missing.iter().map(|f| f.bytes).sum(),
             missing_count: missing.len(),
             ready: missing.is_empty(),
+            files: tier.files(),
         }
     })
     .await
@@ -970,15 +974,12 @@ fn run_derive(
 
     let models = st.engine.lock().unwrap().paths.available_models()?;
     let dit = if op.needs_sft() {
-        models.dit_sft.first().cloned().ok_or_else(|| {
+        models.preferred_best_dit().ok_or_else(|| {
             anyhow::anyhow!("This needs the detailed sound model, which isn't installed yet.")
         })?
     } else {
         models
-            .dit_turbo
-            .first()
-            .cloned()
-            .or_else(|| models.dit_sft.first().cloned())
+            .preferred_fast_dit()
             .ok_or_else(|| anyhow::anyhow!("no diffusion model installed"))?
     };
     // SFT-only tasks are 50-step; turbo tasks stay at 8.
@@ -1376,13 +1377,11 @@ fn attempt_generation(
     }
     .ok_or_else(|| anyhow::anyhow!("no language model installed"))?;
 
-    let (dit_model, steps, shift) = match (best_quality, models.dit_sft.first()) {
+    let (dit_model, steps, shift) = match (best_quality, models.preferred_best_dit()) {
         (true, Some(sft)) => (sft.clone(), 50, 1.0),
         _ => (
             models
-                .dit_turbo
-                .first()
-                .cloned()
+                .preferred_fast_dit()
                 .ok_or_else(|| anyhow::anyhow!("no turbo model installed"))?,
             8,
             3.0,

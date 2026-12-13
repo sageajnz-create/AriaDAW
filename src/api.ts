@@ -1,5 +1,5 @@
 import type {
-  EngineStatus, ExportReport, GenerateOptions, Persona, Playlist, Track, VideoSupport,
+  EngineStatus, ExportReport, GenerateOptions, Persona, Playlist, Tier, Track, VideoSupport,
 } from "./types";
 import { isDesktop, previewArt, previewStatus, previewTracks } from "./preview";
 
@@ -118,19 +118,25 @@ export const api = {
       // First-run setup is, by design, seen once. `?setup` in the browser
       // preview forces it so the screen can be reviewed without wiping models.
       const forced = new URLSearchParams(location.search).has("setup");
-      const t = (tier as "light" | "standard" | "best") ?? "standard";
+      const t = (tier as Tier) ?? "standard";
       return {
         tier: t, tier_label: t[0].toUpperCase() + t.slice(1),
         tier_description: t === "light"
           ? "Works on almost any computer, including without a graphics card. Songs take longer and the words are simpler."
           : t === "best"
             ? "The best words and the fullest sound. Needs a graphics card with 8 GB or more."
-            : "A good balance. Needs a graphics card with about 6 GB.",
+            : t === "quality"
+              ? "The largest sound model Aria offers. Needs a graphics card with 12 GB or more."
+              : "A good balance. Needs a graphics card with about 6 GB.",
         vram_mb: 8176,
         total_bytes: 8.5e9,
         missing_bytes: forced ? 8.5e9 : 0,
         missing_count: forced ? 5 : 0,
         ready: !forced,
+        files: [
+          { name: "vae-BF16.gguf", bytes: 337_420_928, sha256: "…", licence: "MIT", role: "decoder" },
+          { name: "acestep-v15-turbo-Q8_0.gguf", bytes: 2_549_528_000, sha256: "…", licence: "MIT", role: "sound model" },
+        ],
       };
     }
     return (await tauri()).invoke("setup_info", { tier });

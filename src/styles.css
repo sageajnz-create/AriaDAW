@@ -623,6 +623,20 @@ audio { width: 100%; margin-top: 13px; }
   font-size: 0.9em;
 }
 
+/* Per-file licence/size list in first-run setup — shown before downloading. */
+.setup-files { margin: 14px 0 6px; }
+.setup-files h3 { font-size: 0.95em; margin: 0 0 4px; }
+.setup-files ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.setup-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 0.9em;
+}
+
 
 /* --- library toolbar ----------------------------------------------------
  *

@@ -72,6 +72,8 @@ export interface AvailableModels {
   vae: string[];
   dit_turbo: string[];
   dit_sft: string[];
+  dit_xl_turbo: string[];
+  dit_xl_sft: string[];
 }
 
 export type EngineState = "stopped" | "starting" | "ready" | "crashed";
@@ -125,7 +127,15 @@ export interface StageEvent {
   detail: string;
 }
 
-export type Tier = "light" | "standard" | "best";
+export type Tier = "light" | "standard" | "best" | "quality";
+
+export interface SetupFile {
+  name: string;
+  bytes: number;
+  sha256: string;
+  licence: string;
+  role: string;
+}
 
 export interface SetupInfo {
   tier: Tier;
@@ -136,6 +146,8 @@ export interface SetupInfo {
   missing_bytes: number;
   missing_count: number;
   ready: boolean;
+  /** Every file in the tier with licence and size, shown before downloading. */
+  files: SetupFile[];
 }
 
 export interface SetupProgress {

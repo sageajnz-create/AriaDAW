@@ -16,7 +16,14 @@ function gb(bytes: number): string {
   return g >= 1 ? `${g.toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
-const TIERS: Tier[] = ["light", "standard", "best"];
+const TIERS: Tier[] = ["light", "standard", "best", "quality"];
+
+const TIER_LABEL: Record<Tier, string> = {
+  light: "Light",
+  standard: "Standard",
+  best: "Best",
+  quality: "Quality",
+};
 
 interface Props {
   onReady: () => void;
@@ -137,7 +144,7 @@ export default function Setup({ onReady }: Props) {
                     }}
                   >
                     <span className="tier-name">
-                      {t === "light" ? "Light" : t === "standard" ? "Standard" : "Best"}
+                      {TIER_LABEL[t]}
                       {isSuggested && <span className="tier-tag">Suits your computer</span>}
                     </span>
                     <span className="tier-desc">
@@ -164,12 +171,32 @@ export default function Setup({ onReady }: Props) {
             </p>
           </div>
 
+          {info.files.length > 0 && (
+            <div className="setup-files">
+              <h3>What's in the {TIER_LABEL[tier ?? info.tier]} set</h3>
+              <p className="hint">
+                Every file is covered by the licence shown, and Aria checks a
+                checksum of each one before it counts as downloaded.
+              </p>
+              <ul>
+                {info.files.map((f) => (
+                  <li key={f.name}>
+                    <span>{f.role}</span>
+                    <span>
+                      {gb(f.bytes)} · {f.licence}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <details className="setup-more">
             <summary>Want even better lyrics? (optional)</summary>
             <p className="hint">
               Aria writes lyrics on its own and picks the best of several
               attempts. If you also install <a href="https://ollama.com" target="_blank" rel="noreferrer">Ollama</a> and
-              pull a small model like <code>llama3.2:3b</code>, Aria will use it
+              pull a small model like <code>qwen3:4b-instruct-2507-q4_K_M</code>, Aria will use it
               instead — the words come out noticeably more coherent and stay in
               the language you asked for. Aria finds it automatically, and
               everything still runs on your own machine.

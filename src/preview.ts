@@ -103,6 +103,8 @@ export const previewStatus: EngineStatus = {
     vae: ["vae-BF16.gguf"],
     dit_turbo: ["acestep-v15-turbo-Q8_0.gguf"],
     dit_sft: ["acestep-v15-sft-Q8_0.gguf"],
+    dit_xl_turbo: [],
+    dit_xl_sft: [],
   },
   models_complete: true,
   supports_stems: true,

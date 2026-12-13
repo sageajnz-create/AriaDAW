@@ -227,10 +227,18 @@ impl EnginePaths {
                 m.embedding.push(name);
             } else if name.starts_with("vae-") {
                 m.vae.push(name);
+            } else if name.contains("-xl-turbo") {
+                m.dit_xl_turbo.push(name);
+            } else if name.contains("-xl-sft") {
+                // Also catches xl-sftturbo50; ranking inside the bucket
+                // prefers the plain xl-sft (see preferred_best_dit).
+                m.dit_xl_sft.push(name);
+            } else if name.contains("sft") || name.contains("base") {
+                // Before turbo: sftturbo50 belongs to the detailed family
+                // even though its name contains "turbo".
+                m.dit_sft.push(name);
             } else if name.contains("turbo") {
                 m.dit_turbo.push(name);
-            } else if name.contains("sft") || name.contains("base") {
-                m.dit_sft.push(name);
             }
         }
         Ok(m)
@@ -244,6 +252,10 @@ pub struct AvailableModels {
     pub vae: Vec<String>,
     pub dit_turbo: Vec<String>,
     pub dit_sft: Vec<String>,
+    /// XL turbo (fast, 8 steps).
+    pub dit_xl_turbo: Vec<String>,
+    /// XL detailed models (xl-sft, xl-sftturbo50): stem-capable, 50 steps.
+    pub dit_xl_sft: Vec<String>,
 }
 
 impl AvailableModels {
@@ -279,11 +291,61 @@ impl AvailableModels {
         !self.lm.is_empty()
             && !self.embedding.is_empty()
             && !self.vae.is_empty()
-            && !self.dit_turbo.is_empty()
+            && (!self.dit_turbo.is_empty() || !self.dit_xl_turbo.is_empty())
     }
     /// Stem separation, lego and complete need the SFT/base DiT; turbo can't do them.
     pub fn supports_stems(&self) -> bool {
-        !self.dit_sft.is_empty()
+        !self.dit_sft.is_empty() || !self.dit_xl_sft.is_empty()
+    }
+
+    /// Quantisation rank: higher is closer to the original weights. Within a
+    /// family we prefer the least-quantised file actually installed, rather
+    /// than whatever the filesystem happens to list first.
+    fn quant_rank(name: &str) -> u8 {
+        if name.contains("-BF16") {
+            5
+        } else if name.contains("-Q8_0") {
+            4
+        } else if name.contains("-Q6_K") {
+            3
+        } else if name.contains("-Q5_K_M") {
+            2
+        } else if name.contains("-Q4_K_M") {
+            1
+        } else {
+            0
+        }
+    }
+
+    fn best_in<'a>(names: &'a [String]) -> Option<String> {
+        names
+            .iter()
+            .max_by_key(|n| (Self::quant_rank(n), n.as_str()))
+            .cloned()
+    }
+
+    /// The detailed (50-step) diffusion model to use for best quality and
+    /// stem work: XL sft first, then the standard sft, each at the best
+    /// quantisation present. `sftturbo50` ranks below the plain sft of the
+    /// same size class because its step/shift pairing is the turbo one.
+    pub fn preferred_best_dit(&self) -> Option<String> {
+        fn rank(name: &str) -> (u8, u8) {
+            let plain = if name.contains("sftturbo50") { 0 } else { 1 };
+            (plain, AvailableModels::quant_rank(name))
+        }
+        self.dit_xl_sft
+            .iter()
+            .max_by_key(|n| rank(n))
+            .cloned()
+            .or_else(|| Self::best_in(&self.dit_sft))
+    }
+
+    /// The fast (8-step turbo) diffusion model: standard turbo first — XL is
+    /// the same step count on a bigger model, so it is slower, not faster.
+    pub fn preferred_fast_dit(&self) -> Option<String> {
+        Self::best_in(&self.dit_turbo)
+            .or_else(|| Self::best_in(&self.dit_xl_turbo))
+            .or_else(|| self.preferred_best_dit())
     }
 }
 
@@ -763,6 +825,43 @@ mod tests {
         let paths = EnginePaths::from_roots(std::slice::from_ref(&root), &data);
 
         assert_eq!(paths.models_dir, data.join("models"));
+    }
+
+    #[test]
+    fn xl_models_land_in_their_own_buckets_and_rank_by_quantisation() {
+        let root = scratch();
+        let data = scratch();
+        let models = root.join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        for name in [
+            "acestep-v15-xl-turbo-Q4_K_M.gguf",
+            "acestep-v15-xl-turbo-Q8_0.gguf",
+            "acestep-v15-xl-sftturbo50-Q8_0.gguf",
+            "acestep-v15-xl-sft-Q8_0.gguf",
+            "acestep-v15-sftturbo50-Q8_0.gguf",
+            "acestep-v15-turbo-Q8_0.gguf",
+        ] {
+            std::fs::write(models.join(name), b"x").unwrap();
+        }
+
+        let found = EnginePaths::from_roots(std::slice::from_ref(&root), &data)
+            .available_models()
+            .unwrap();
+
+        assert_eq!(found.dit_xl_turbo.len(), 2);
+        assert_eq!(found.dit_xl_sft.len(), 2);
+        // sftturbo50 (non-XL) is detailed family, not turbo, despite its name.
+        assert!(found.dit_sft.iter().any(|n| n.contains("sftturbo50")));
+        assert!(found.supports_stems());
+        // Best = plain xl-sft over xl-sftturbo50; fast = standard turbo.
+        assert_eq!(
+            found.preferred_best_dit().unwrap(),
+            "acestep-v15-xl-sft-Q8_0.gguf"
+        );
+        assert_eq!(
+            found.preferred_fast_dit().unwrap(),
+            "acestep-v15-turbo-Q8_0.gguf"
+        );
     }
 
     // Starting is what should fail when there's no engine — not startup, and

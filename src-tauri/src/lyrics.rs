@@ -24,7 +24,15 @@ const OLLAMA: &str = "http://127.0.0.1:11434";
 /// Local instruct models we prefer, best-fit first. Small models do this job
 /// well, and smaller means faster and less VRAM contention with the audio
 /// models that run immediately afterwards.
+///
+/// `qwen3:4b-instruct` is the non-thinking Qwen3-4B-Instruct-2507 build
+/// (2.5 GB at Q4_K_M on Ollama): current small instruct, and it pairs with
+/// the Qwen3 family ACE-Step already uses. The bare `qwen3:4b` tag is the
+/// thinking variant, which is deliberately *not* matched here — reasoning
+/// traces make poor, slow lyrics. `llama3.2:3b` stays second: it is the
+/// measured-proven fallback.
 const PREFERRED: &[&str] = &[
+    "qwen3:4b-instruct",
     "llama3.2:3b",
     "gemma3:4b",
     "llama3.2",
