@@ -31,7 +31,7 @@ interface Props {
   values: StudioValues;
   onChange: (v: Partial<StudioValues>) => void;
   disabled: boolean;
-  lyricsRef: React.RefObject<HTMLTextAreaElement>;
+  lyricsRef: React.RefObject<HTMLTextAreaElement | null>;
   /** Tracks that can act as a voice reference. */
   voiceChoices: Array<{ id: string; title: string }>;
   /** Voices the user has saved and named. */
