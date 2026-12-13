@@ -15,8 +15,8 @@
 //! install. Cloud-hosted Ollama models are deliberately excluded: Aria's whole
 //! promise is that your words never leave your machine.
 
-use anyhow::{anyhow, Result};
-use serde_json::{json, Value};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 const OLLAMA: &str = "http://127.0.0.1:11434";
@@ -424,7 +424,7 @@ fn clean(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{clean, is_filler, score_lyrics, GOOD_ENOUGH};
+    use super::{GOOD_ENOUGH, clean, is_filler, score_lyrics};
 
     #[test]
     fn scores_real_engine_output_the_way_a_listener_would() {

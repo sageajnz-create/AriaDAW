@@ -139,31 +139,39 @@ mod tests {
     // A cached latent silently turns stem isolation into a copy of the input.
     #[test]
     fn the_stem_tasks_ask_for_audio_rather_than_a_cached_latent() {
-        assert!(Operation::Stem {
-            track: "vocals".into()
-        }
-        .needs_audio_source());
-        assert!(Operation::AddLayer {
-            track: "guitar".into(),
-            caption: None
-        }
-        .needs_audio_source());
+        assert!(
+            Operation::Stem {
+                track: "vocals".into()
+            }
+            .needs_audio_source()
+        );
+        assert!(
+            Operation::AddLayer {
+                track: "guitar".into(),
+                caption: None
+            }
+            .needs_audio_source()
+        );
     }
 
     // Everything else keeps the encode-skipping shortcut.
     #[test]
     fn the_other_tasks_still_replay_the_latent() {
-        assert!(!Operation::Cover {
-            caption: "jazz".into(),
-            strength: 0.6
-        }
-        .needs_audio_source());
-        assert!(!Operation::Repaint {
-            start: 0.0,
-            end: 10.0,
-            caption: None
-        }
-        .needs_audio_source());
+        assert!(
+            !Operation::Cover {
+                caption: "jazz".into(),
+                strength: 0.6
+            }
+            .needs_audio_source()
+        );
+        assert!(
+            !Operation::Repaint {
+                start: 0.0,
+                end: 10.0,
+                caption: None
+            }
+            .needs_audio_source()
+        );
         assert!(!Operation::Extend { seconds: 20.0 }.needs_audio_source());
     }
 

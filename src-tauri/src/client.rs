@@ -4,7 +4,7 @@
 //! and audio codes; `/synth` renders those codes to audio. Both are async jobs:
 //! POST returns an id, then you poll `/job?id=...` until it reports `done`.
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;

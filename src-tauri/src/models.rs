@@ -17,14 +17,13 @@
 use std::io::{Read, Write};
 use std::path::Path;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// Pinned upstream revision. Bump deliberately, with the new sizes/hashes.
 pub const MODEL_REVISION: &str = "666ac70204440867d8c01ba4b119cc79c95b370a";
-const REPO: &str =
-    "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a";
+const REPO: &str = "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ModelFile {
@@ -241,7 +240,7 @@ pub fn download_tier(
         let partial = dest.with_extension("part");
         let have = std::fs::metadata(&partial).map(|m| m.len()).unwrap_or(0);
 
-        let mut req = client.get(format!("{REPO}/{}", file.name));
+        let mut req = client.get(format!("{REPO}/{MODEL_REVISION}/{}", file.name));
         if have > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
         }
@@ -266,7 +265,10 @@ pub fn download_tier(
             (Sha256::new(), 0)
         };
 
-        let total = resp.content_length().map(|l| l + start_at).unwrap_or(file.bytes);
+        let total = resp
+            .content_length()
+            .map(|l| l + start_at)
+            .unwrap_or(file.bytes);
 
         let mut out = std::fs::OpenOptions::new()
             .create(true)
@@ -447,14 +449,18 @@ mod tests {
             }
         }
         // The Quality tier is the XL pair, not a requantised Best.
-        assert!(Tier::Quality
-            .files()
-            .iter()
-            .any(|f| f.name.contains("-xl-turbo")));
-        assert!(Tier::Quality
-            .files()
-            .iter()
-            .any(|f| f.name.contains("-xl-sft")));
+        assert!(
+            Tier::Quality
+                .files()
+                .iter()
+                .any(|f| f.name.contains("-xl-turbo"))
+        );
+        assert!(
+            Tier::Quality
+                .files()
+                .iter()
+                .any(|f| f.name.contains("-xl-sft"))
+        );
     }
 
     #[test]
@@ -462,14 +468,13 @@ mod tests {
         // extract/lego/complete require the SFT model; the Light tier can't do
         // them and the UI must not offer them there.
         assert!(!Tier::Light.files().iter().any(|f| f.name.contains("sft")));
-        assert!(Tier::Standard
-            .files()
-            .iter()
-            .any(|f| f.name.contains("sft")));
-        assert!(Tier::Quality
-            .files()
-            .iter()
-            .any(|f| f.name.contains("sft")));
+        assert!(
+            Tier::Standard
+                .files()
+                .iter()
+                .any(|f| f.name.contains("sft"))
+        );
+        assert!(Tier::Quality.files().iter().any(|f| f.name.contains("sft")));
     }
 
     #[test]

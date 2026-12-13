@@ -20,7 +20,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 /// Edge of the video, in pixels. Square, the way music platforms present audio.
 const SIZE: u32 = 1280;

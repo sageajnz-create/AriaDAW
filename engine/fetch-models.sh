@@ -6,7 +6,7 @@
 # (the same pins src-tauri/src/models.rs uses). A re-upload upstream must
 # never silently change what lands here.
 #
-#   ./engine/fetch-models.sh              Standard tier (~7.1 GB)
+#   ./engine/fetch-models.sh              Standard tier (~8.2 GB)
 #   ./engine/fetch-models.sh --quality    Quality tier: XL DiT pair (~16 GB,
 #                                         needs a 12 GB+ GPU to run)
 set -eu

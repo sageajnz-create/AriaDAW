@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -1301,7 +1301,14 @@ fn run_loop(
         enriched["output_format"] = json!("wav24");
         enriched["peak_clip"] = json!(0);
         let synth_id = ace.submit_synth(&enriched)?;
-        wait_for(&ace, &synth_id, app, job_id, "rendering", "Recording the loop")?;
+        wait_for(
+            &ace,
+            &synth_id,
+            app,
+            job_id,
+            "rendering",
+            "Recording the loop",
+        )?;
         let out = ace.synth_result(&synth_id)?;
 
         emit_stage(app, job_id, "saving", "Fitting it to the grid");
@@ -1342,10 +1349,7 @@ fn run_loop(
         latent_path: None,
         created_at: now_secs(),
         parent_id: None,
-        operation: Some(format!(
-            "loopforge {} {bpm:.0}bpm {bars}bars",
-            opts.engine
-        )),
+        operation: Some(format!("loopforge {} {bpm:.0}bpm {bars}bars", opts.engine)),
         favorite: false,
         lyricist: None,
         missing: false,
@@ -1895,7 +1899,7 @@ fn wait_for(
         match ace.poll(id)? {
             JobStatus::Done => return Ok(()),
             JobStatus::Failed => {
-                return Err(anyhow::anyhow!("the engine could not finish this song"))
+                return Err(anyhow::anyhow!("the engine could not finish this song"));
             }
             JobStatus::Cancelled => return Err(anyhow::anyhow!("cancelled")),
             _ => {}
@@ -2117,11 +2121,7 @@ fn trailing_silence(samples: &[i16], sample_rate: u32, channels: u16) -> f64 {
         .count();
 
     let seconds = quiet_frames as f64 / sample_rate as f64;
-    if seconds >= MIN_RUN {
-        seconds
-    } else {
-        0.0
-    }
+    if seconds >= MIN_RUN { seconds } else { 0.0 }
 }
 
 // ----------------------------------------------------------------------- boot

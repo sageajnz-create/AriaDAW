@@ -1,0 +1,5 @@
+# Pinned acestep.cpp commit. Bump deliberately: rebuild the static engine
+# (scripts/setup.sh --engine or scripts/package.sh), re-run the Phase 0
+# checks (engine/bench-vae-chunk.sh), and record the change in release
+# notes. The build scripts check this commit out after cloning.
+973517be024ff8b6bbd50e0adc9e308ab2ed71b3

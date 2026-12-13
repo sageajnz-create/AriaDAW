@@ -13,7 +13,7 @@
 //! stretched onto the exact target grid, trimmed to whole bars, crossfaded
 //! at the loop point and normalised to −1 dBTP. Drift is a bug here.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 /// −1 dBTP as a linear peak ceiling.
 const CEILING: f64 = 0.891_250_938;
@@ -81,7 +81,7 @@ fn parse_wav(bytes: &[u8]) -> Result<Wav> {
         (1, 24) => {
             for c in data.chunks_exact(3) {
                 let raw = i32::from_le_bytes([c[0], c[1], c[2], 0]);
-                let v = (raw << 8) as i32 as f64 / 2_147_483_648.0;
+                let v = (raw << 8) as f64 / 2_147_483_648.0;
                 samples.push(v);
             }
         }
@@ -99,7 +99,7 @@ fn parse_wav(bytes: &[u8]) -> Result<Wav> {
         _ => {
             return Err(anyhow!(
                 "unsupported WAV format (tag {tag}, {bits}-bit); grid-fit needs PCM"
-            ))
+            ));
         }
     }
     Ok(Wav {
@@ -262,7 +262,7 @@ pub fn render_procedural(opts: &ProceduralOptions) -> (Vec<u8>, f64) {
     let bars = opts.bars.clamp(1, 8);
     let seconds = loop_seconds(bpm, bars);
     let n = (seconds * SR as f64).round() as usize;
-    let mut rng = Rng(opts.seed as u64 ^ 0x51F7_15E);
+    let mut rng = Rng(opts.seed as u64 ^ 0x051F_715E);
     let energy = (opts.energy / 100.0).clamp(0.0, 1.0);
 
     let gain = |l: Layer| if opts.muted.contains(&l) { 0.0 } else { 1.0 };
@@ -284,12 +284,7 @@ pub fn render_procedural(opts: &ProceduralOptions) -> (Vec<u8>, f64) {
     let step = spb / 4.0;
 
     // Per-layer buffers so mutes are exact gains on a sum, not re-renders.
-    let mut layers: [Vec<f64>; 4] = [
-        vec![0.0; n],
-        vec![0.0; n],
-        vec![0.0; n],
-        vec![0.0; n],
-    ];
+    let mut layers: [Vec<f64>; 4] = [vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]];
 
     let total_steps = (bars * 16) as usize;
     for i in 0..total_steps {
@@ -313,39 +308,18 @@ pub fn render_procedural(opts: &ProceduralOptions) -> (Vec<u8>, f64) {
                 }
                 if s16 % 2 == 0 {
                     add_noise(&mut layers[1], &mut rng, t, 0.2, 50.0, true);
-                    tone(
-                        &mut layers[2],
-                        t,
-                        chord - 12,
-                        step * 1.8,
-                        0.28,
-                        true,
-                    );
+                    tone(&mut layers[2], t, chord - 12, step * 1.8, 0.28, true);
                 }
                 if s16 == 0 {
                     for nn in [0, 7, 12] {
-                        tone(
-                            &mut layers[3],
-                                t,
-                            chord + nn,
-                            spb * 4.0,
-                            0.07,
-                            true,
-                        );
+                        tone(&mut layers[3], t, chord + nn, spb * 4.0, 0.07, true);
                     }
                 }
             }
             "ambient" => {
                 if s16 == 0 {
                     for nn in [0, 3, 7, 14] {
-                        tone(
-                            &mut layers[3],
-                                t,
-                            chord + 12 + nn,
-                            spb * 4.0,
-                            0.09,
-                            false,
-                        );
+                        tone(&mut layers[3], t, chord + 12 + nn, spb * 4.0, 0.09, false);
                     }
                 }
                 if s16 % 4 == 0 {
@@ -366,14 +340,7 @@ pub fn render_procedural(opts: &ProceduralOptions) -> (Vec<u8>, f64) {
                 }
                 if s16 % 4 == 2 {
                     for nn in [0, 3, 7] {
-                        tone(
-                            &mut layers[3],
-                                t,
-                            chord + 12 + nn,
-                            step * 1.5,
-                            0.12,
-                            false,
-                        );
+                        tone(&mut layers[3], t, chord + 12 + nn, step * 1.5, 0.12, false);
                     }
                 }
             }
@@ -421,14 +388,13 @@ fn add_noise(buf: &mut [f64], rng: &mut Rng, t: f64, v: f64, decay: f64, hp: boo
     let mut prev = 0.0f64;
     add(buf, t, 44_100, 0.35, &mut |x| {
         let w = rng.noise();
-        let y = if hp {
+        if hp {
             let out = (w - prev) * v * (-x * decay).exp();
             prev = w;
             out
         } else {
             w * v * (-x * decay).exp()
-        };
-        y
+        }
     });
 }
 
@@ -469,7 +435,10 @@ mod tests {
         assert_eq!(sr, 48_000);
         assert!((secs - want_secs).abs() < 1e-9);
         let parsed = parse_wav(&out).unwrap();
-        assert_eq!(parsed.samples.len(), (want_secs * 48_000.0).round() as usize * 2);
+        assert_eq!(
+            parsed.samples.len(),
+            (want_secs * 48_000.0).round() as usize * 2
+        );
     }
 
     #[test]
@@ -484,7 +453,10 @@ mod tests {
         let parsed = parse_wav(&out).unwrap();
         let peak = parsed.samples.iter().fold(0f64, |m, v| m.max(v.abs()));
         assert!(peak <= CEILING + 1e-4, "peak {peak} above −1 dBTP");
-        assert!(peak > CEILING * 0.99, "peak {peak} should sit at the ceiling");
+        assert!(
+            peak > CEILING * 0.99,
+            "peak {peak} should sit at the ceiling"
+        );
     }
 
     #[test]
@@ -499,7 +471,10 @@ mod tests {
         // First sample blends head(0) with the tail's start (~1.0) at sin(0)=0
         // for sample 0, but by a few ms in the tail must be audible.
         let mid = parsed.samples[48_000 / 100]; // 10 ms in
-        assert!(mid > 0.05, "loop crossfade put no tail into the head: {mid}");
+        assert!(
+            mid > 0.05,
+            "loop crossfade put no tail into the head: {mid}"
+        );
     }
 
     #[test]

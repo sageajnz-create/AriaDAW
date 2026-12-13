@@ -20,7 +20,7 @@
 
 use std::path::Path;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 /// The shortest section worth keeping. Below this a trim is almost certainly a
 /// slip of the slider.

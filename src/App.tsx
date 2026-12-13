@@ -339,6 +339,15 @@ export default function App() {
                 Aria needs a language model, a text encoder, a sound model and a
                 decoder before it can make music.
               </p>
+              <div className="btn-row" style={{ marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setNeedsSetup(true)}
+                >
+                  Download the missing models
+                </button>
+              </div>
             </div>
           )}
 

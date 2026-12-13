@@ -82,7 +82,7 @@ if ! curl -sf --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
     echo "    Aria writes lyrics with a small local model through Ollama. Without"
     echo "    one it still makes songs, but the words usually aren't about what"
     echo "    you asked for. See the README."
-    echo "      ollama pull llama3.2:3b     # ~2 GB, stays on this computer"
+    echo "      ollama pull qwen3:4b-instruct-2507-q4_K_M     # ~2.5 GB, stays on this computer"
 fi
 
 echo "==> installing frontend dependencies"
@@ -98,8 +98,15 @@ npm run build --silent || exit 1
 if [ "$WANT_ENGINE" = 1 ]; then
     if [ ! -x engine/acestep.cpp/build-static/ace-server ]; then
         echo "==> building the engine (several minutes)"
-        [ -d engine/acestep.cpp ] || git clone --recurse-submodules --depth 1 \
+        ACESTEP_COMMIT=$(grep -v '^#' engine/ENGINE-PIN | head -1)
+        [ -d engine/acestep.cpp ] || git clone --recurse-submodules \
             https://github.com/ServeurpersoCom/acestep.cpp.git engine/acestep.cpp || exit 1
+        # Pin the exact upstream commit (engine/ENGINE-PIN) so an upstream
+        # push can't change what a fresh build produces.
+        git -C engine/acestep.cpp fetch --depth 1 origin "$ACESTEP_COMMIT" >/dev/null 2>&1 || true
+        git -C engine/acestep.cpp checkout -q "$ACESTEP_COMMIT" || exit 1
+        git -C engine/acestep.cpp submodule update --init --recursive >/dev/null 2>&1 || true
+        echo "    engine commit: $ACESTEP_COMMIT"
         (
             cd engine/acestep.cpp || exit 1
             mkdir -p build-static && cd build-static || exit 1

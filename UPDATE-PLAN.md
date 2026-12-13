@@ -59,3 +59,40 @@ Current Standard tier is fine but no longer the best menu:
 
 Rules stay: local-first, no account, no subscription, licence-first
 downloads, Sage steers.
+
+## Implementation status (2026-12-13, branch `update/dec2026-deps-models-loopforge`)
+
+Done and tested:
+
+1. **Dependencies** — React 19.3, Vite 8.4 (+esbuild peer), TS 7.0,
+   vitest 5.1; Tauri pinned exact (api 2.13.0 / cli 2.13.1 / Rust tauri
+   2.13.1, tauri-build 2.8.1), reqwest 0.13.5; Rust edition 2024 with
+   `rust-toolchain.toml` pinning 1.98.1. CI existed already (Windows +
+   Linux); added a LoopForge Python job. `tauri-plugin-updater` is wired
+   but dormant until a release provides signing secrets — see
+   `docs/RELEASE.md` (the committed pubkey is a throwaway local key;
+   regenerate before the first signed release).
+2. **Models** — downloads pinned to HF revision `666ac70…` with exact
+   sizes + SHA256 per file, verified while streaming; licence and size
+   shown per file in first-run setup before downloading. New **Quality**
+   tier: XL turbo + XL sft Q8 pair with the 4B LM (~16.2 GB, 12 GB+
+   VRAM suggested). Lyrics writer preference is now
+   `qwen3:4b-instruct` (Qwen3-4B-Instruct-2507 on Ollama).
+3. **LoopForge** — Rust grid-fit (exact frames, loop crossfade, −1 dBTP)
+   and procedural renderer with layer mutes; `generate_loop` reuses
+   Aria's engine; Loops tab in the UI. Python runner's ace-step slot is
+   wired to Aria's engine with the same grid-fit; tests include a mock
+   engine end-to-end run.
+
+Still Sage-hardware work, not faked here:
+
+- **Engine rebuild + benchmarks**: `engine/ENGINE-PIN` pins acestep.cpp
+  at `973517b…` and both build scripts check it out, but rebuilding and
+  timing XL tiers (time-to-first-audio, full-track per tier) needs a run
+  on the AMD desktop / a 12 GB+ GPU. README publishes only the earlier
+  measured Standard/Best numbers.
+- **First signed release**: flip `createUpdaterArtifacts`, set
+  `TAURI_SIGNING_PRIVATE_KEY*` secrets, publish `latest.json`
+  (docs/RELEASE.md).
+- Magenta Small / Stable Audio 3 Small slots remain licence-first
+  placeholders (501) in the LoopForge runner, per the brief's order.

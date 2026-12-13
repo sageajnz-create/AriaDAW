@@ -21,6 +21,18 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx vitest run
 
+  loopforge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Stdlib only, by design: the runner must work on a fresh machine.
+      # Covers the procedural engine's exact-bar contract, grid-fit, and the
+      # ace-step slot against a mock Aria engine.
+      - run: python loopforge/tests/test_runner.py
+
   rust:
     strategy:
       fail-fast: false

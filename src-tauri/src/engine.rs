@@ -18,7 +18,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
 /// Chunk sizes to fall back through, largest first.
@@ -317,7 +317,7 @@ impl AvailableModels {
         }
     }
 
-    fn best_in<'a>(names: &'a [String]) -> Option<String> {
+    fn best_in(names: &[String]) -> Option<String> {
         names
             .iter()
             .max_by_key(|n| (Self::quant_rank(n), n.as_str()))

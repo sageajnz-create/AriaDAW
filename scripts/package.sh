@@ -71,10 +71,16 @@ stage_real_engine() {
     # A static binary is bigger (~55 MB) and simply works.
     if [ ! -x engine/acestep.cpp/build-static/ace-server ]; then
         echo "==> building the engine (this takes a few minutes)"
+        ACESTEP_COMMIT=$(grep -v '^#' engine/ENGINE-PIN | head -1)
         if [ ! -d engine/acestep.cpp ]; then
-            git clone --recurse-submodules --depth 1 \
+            git clone --recurse-submodules \
                 https://github.com/ServeurpersoCom/acestep.cpp.git engine/acestep.cpp
         fi
+        # Pin the exact upstream commit (engine/ENGINE-PIN), as setup.sh does.
+        git -C engine/acestep.cpp fetch --depth 1 origin "$ACESTEP_COMMIT" >/dev/null 2>&1 || true
+        git -C engine/acestep.cpp checkout -q "$ACESTEP_COMMIT"
+        git -C engine/acestep.cpp submodule update --init --recursive >/dev/null 2>&1 || true
+        echo "    engine commit: $ACESTEP_COMMIT"
         (
             cd engine/acestep.cpp
             mkdir -p build-static && cd build-static

@@ -55,9 +55,20 @@ install and zero model download. It proves the workflow end to end.
 - `docs/MODEL-RUNNER-SPEC.md`: the AI engine build spec (runner contract,
   licence-first registry, inference routes, grid-fit post-processing)
 
-## Runner (v0.4 skeleton)
+## Runner (v0.4)
 `python3 runner/runner.py` — localhost-only, stdlib-only, token in
 `runner/.token`. Endpoints: `/health`, `/engines` (licence-first registry),
-`/generate`. Procedural engine is live behind the contract; AI engines
-return 501 with their licence/size until their model runner lands.
-Tests: `python3 tests/test_runner.py`
+`/generate`. Procedural engine is live behind the contract. The `ace-step`
+slot is wired to Aria's own ACE-Step engine (`ARIA_ENGINE_URL`, default
+`http://127.0.0.1:8422` — no second model stack; models come from Aria's
+downloaded set), with grid-fit post-processing: exact BPM, exact bars,
+loop crossfade, −1 dBTP. With no Aria engine answering it returns 503 with
+the licence entry. Magenta / Stable Audio slots still return 501.
+Tests: `python3 tests/test_runner.py` (includes a mock Aria engine
+end-to-end run of the ace-step slot)
+
+## Inside Aria (v0.4)
+The **Loops** tab in AriaDAW is LoopForge's panel: ACE-Step loops through
+Aria's engine (+ the same grid-fit, in Rust), or the procedural renderer
+with layer mutes — instant, no download. Loops land in the library as
+ordinary tracks.
