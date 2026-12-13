@@ -118,6 +118,22 @@ export interface GenerateOptions {
   persona?: string | null;
 }
 
+/** LoopForge panel options. Exact BPM and bars are the contract. */
+export interface LoopOptions {
+  engine: "ace-step" | "procedural";
+  prompt: string;
+  vibe: string;
+  bpm: number;
+  keyscale: string;
+  key_index: number;
+  bars: number;
+  seed?: number | null;
+  swing: number;
+  energy: number;
+  negative?: string | null;
+  muted: string[];
+}
+
 /** Stages the backend reports while a song is being made. */
 export type Stage = "starting" | "writing" | "rendering" | "recovering" | "saving";
 

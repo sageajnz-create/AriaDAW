@@ -1,5 +1,6 @@
 import type {
-  EngineStatus, ExportReport, GenerateOptions, Persona, Playlist, Tier, Track, VideoSupport,
+  EngineStatus, ExportReport, GenerateOptions, LoopOptions, Persona, Playlist, Tier, Track,
+  VideoSupport,
 } from "./types";
 import { isDesktop, previewArt, previewStatus, previewTracks } from "./preview";
 
@@ -39,6 +40,12 @@ export const api = {
   generate: async (options: GenerateOptions): Promise<string> => {
     if (!isDesktop) return `preview-job-${Date.now()}`;
     return (await tauri()).invoke<string>("generate", { options });
+  },
+
+  /** Make an exact-grid loop (LoopForge). Lands in the library like a song. */
+  generateLoop: async (options: LoopOptions): Promise<string> => {
+    if (!isDesktop) return `preview-loop-${Date.now()}`;
+    return (await tauri()).invoke<string>("generate_loop", { options });
   },
 
   listTracks: async (limit?: number): Promise<Track[]> => {

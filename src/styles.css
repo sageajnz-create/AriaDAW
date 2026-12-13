@@ -627,6 +627,12 @@ audio { width: 100%; margin-top: 13px; }
 .setup-files { margin: 14px 0 6px; }
 .setup-files h3 { font-size: 0.95em; margin: 0 0 4px; }
 .setup-files ul { list-style: none; margin: 8px 0 0; padding: 0; }
+/* LoopForge layer mutes sit in a row; fieldsets keep the group labelled. */
+.loop-mutes { display: flex; gap: 18px; flex-wrap: wrap; padding: 6px 0 2px; }
+.loopforge fieldset { border: 0; margin: 0 0 18px; padding: 0; }
+.loopforge legend { font-weight: 600; margin-bottom: 2px; padding: 0; }
+.loopforge fieldset[disabled] { opacity: 0.55; }
+
 .setup-files li {
   display: flex;
   justify-content: space-between;

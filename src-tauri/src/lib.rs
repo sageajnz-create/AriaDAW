@@ -7,6 +7,7 @@ mod derive;
 mod engine;
 mod export;
 mod library;
+mod loopforge;
 mod lyrics;
 mod models;
 mod png;
@@ -1127,6 +1128,234 @@ fn describe(op: &derive::Operation) -> String {
     }
 }
 
+/// LoopForge options from the Loops panel. Same event contract as `generate`.
+#[derive(Debug, Deserialize)]
+pub struct LoopOptions {
+    /// "ace-step" (Aria's engine + grid-fit) or "procedural" (built-in).
+    #[serde(default = "default_loop_engine")]
+    pub engine: String,
+    #[serde(default)]
+    pub prompt: String,
+    #[serde(default = "default_vibe")]
+    pub vibe: String,
+    #[serde(default = "default_loop_bpm")]
+    pub bpm: f64,
+    #[serde(default)]
+    pub keyscale: Option<String>,
+    /// Root-note offset for the procedural engine (0 = A).
+    #[serde(default)]
+    pub key_index: i64,
+    #[serde(default = "default_loop_bars")]
+    pub bars: u32,
+    #[serde(default)]
+    pub seed: Option<i64>,
+    #[serde(default)]
+    pub swing: f64,
+    #[serde(default = "default_loop_energy")]
+    pub energy: f64,
+    /// Things to steer away from, ACE-Step only (added to the caption).
+    #[serde(default)]
+    pub negative: Option<String>,
+    /// Layer names to mute: "drums", "hats", "bass", "chords". Procedural only.
+    #[serde(default)]
+    pub muted: Vec<String>,
+}
+
+fn default_loop_engine() -> String {
+    "ace-step".into()
+}
+fn default_vibe() -> String {
+    "reggae".into()
+}
+fn default_loop_bpm() -> f64 {
+    140.0
+}
+fn default_loop_bars() -> u32 {
+    4
+}
+fn default_loop_energy() -> f64 {
+    60.0
+}
+
+/// Make a tempo-locked loop: exact BPM, exact bars, WAV in the library.
+#[tauri::command]
+fn generate_loop(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    options: LoopOptions,
+) -> Result<String, String> {
+    let job_id = uuid::Uuid::new_v4().to_string();
+    let st = Arc::clone(&state);
+    let jid = job_id.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = run_loop(&app, &st, &jid, &options) {
+            let _ = app.emit(
+                "gen:error",
+                json!({ "job_id": jid, "message": e.to_string() }),
+            );
+        }
+    });
+    Ok(job_id)
+}
+
+fn run_loop(
+    app: &AppHandle,
+    st: &Arc<AppState>,
+    job_id: &str,
+    opts: &LoopOptions,
+) -> anyhow::Result<Track> {
+    let bpm = opts.bpm.clamp(50.0, 200.0);
+    let bars = opts.bars.clamp(1, 8);
+    let seconds = loopforge::loop_seconds(bpm, bars);
+    let seed = opts.seed.filter(|s| *s >= 0).unwrap_or(1523);
+
+    let (wav, model) = if opts.engine == "procedural" {
+        emit_stage(app, job_id, "rendering", "Rendering the loop");
+        let muted = opts
+            .muted
+            .iter()
+            .filter_map(|m| match m.as_str() {
+                "drums" => Some(loopforge::Layer::Drums),
+                "hats" => Some(loopforge::Layer::Hats),
+                "bass" => Some(loopforge::Layer::Bass),
+                "chords" => Some(loopforge::Layer::Chords),
+                _ => None,
+            })
+            .collect();
+        let (wav, _) = loopforge::render_procedural(&loopforge::ProceduralOptions {
+            vibe: opts.vibe.clone(),
+            bpm,
+            key_index: opts.key_index,
+            bars,
+            seed,
+            swing: opts.swing,
+            energy: opts.energy,
+            muted,
+        });
+        (wav, "loopforge-procedural".to_string())
+    } else {
+        // ACE-Step through the engine Aria already runs — no second stack.
+        {
+            let mut eng = st.engine.lock().unwrap();
+            if eng.state() != EngineState::Ready || eng.has_died() {
+                emit_stage(app, job_id, "starting", "Waking the engine");
+                eng.restart()?;
+            }
+        }
+        let ace = AceClient::new(st.engine.lock().unwrap().base_url())?;
+        let models = st.engine.lock().unwrap().paths.available_models()?;
+        let lm_model = models
+            .fastest_lm()
+            .or_else(|| models.best_lm())
+            .ok_or_else(|| anyhow::anyhow!("no songwriter model installed"))?;
+        let dit_model = models
+            .preferred_fast_dit()
+            .ok_or_else(|| anyhow::anyhow!("no sound model installed"))?;
+
+        let mut caption = format!(
+            "{} loop, {} {}. Exactly {} bars at {} BPM, instrumental, no vocals.",
+            opts.vibe,
+            opts.prompt.trim(),
+            if opts.swing > 0.0 {
+                format!("Swung rhythm, {} percent swing.", opts.swing as i64)
+            } else {
+                String::new()
+            },
+            bars,
+            bpm as i64
+        );
+        if let Some(neg) = opts.negative.as_ref().filter(|n| !n.trim().is_empty()) {
+            caption.push_str(&format!(" Avoid: {}.", neg.trim()));
+        }
+
+        let mut req = json!({
+            "lm_model": lm_model,
+            "synth_model": dit_model.clone(),
+            "caption": caption,
+            "lyrics": "[Instrumental]",
+            "duration": seconds,
+            "inference_steps": 8,
+            "guidance_scale": 1.0,
+            "shift": 3.0,
+            "mp3_bitrate": 320,
+            "peak_clip": 0,
+            "lm_temperature": 0.45,
+            "bpm": bpm as i64,
+            "seed": seed,
+            "use_cot_caption": false,
+        });
+        if let Some(k) = opts.keyscale.as_ref().filter(|k| !k.trim().is_empty()) {
+            req["keyscale"] = json!(k);
+        }
+
+        emit_stage(app, job_id, "composing", "Composing the loop");
+        let lm_id = ace.submit_lm(&req)?;
+        wait_for(&ace, &lm_id, app, job_id, "composing", "Composing the loop")?;
+        let mut enriched = ace
+            .lm_results(&lm_id)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("the engine returned no loop"))?;
+
+        emit_stage(app, job_id, "rendering", "Recording the loop");
+        enriched["output_format"] = json!("wav24");
+        enriched["peak_clip"] = json!(0);
+        let synth_id = ace.submit_synth(&enriched)?;
+        wait_for(&ace, &synth_id, app, job_id, "rendering", "Recording the loop")?;
+        let out = ace.synth_result(&synth_id)?;
+
+        emit_stage(app, job_id, "saving", "Fitting it to the grid");
+        let (wav, _, _) = loopforge::grid_fit(&out.audio, bpm, bars)?;
+        (wav, dit_model)
+    };
+
+    emit_stage(app, job_id, "saving", "Saving to your library");
+    let id = uuid::Uuid::new_v4().to_string();
+    let lib = st.library.lock().unwrap();
+    let audio_path = lib.audio_dir.join(format!("{id}.wav"));
+    std::fs::write(&audio_path, &wav)?;
+
+    let title = {
+        let p = opts.prompt.trim();
+        if p.is_empty() {
+            format!("{} loop · {} BPM", opts.vibe, bpm as i64)
+        } else {
+            format!("{} ({} bars)", p, bars)
+        }
+    };
+    let track = Track {
+        id,
+        title,
+        prompt: opts.prompt.clone(),
+        caption: format!("LoopForge {} loop", opts.vibe),
+        lyrics: "[Instrumental]".into(),
+        bpm: Some(bpm as i64),
+        keyscale: opts.keyscale.clone().filter(|k| !k.trim().is_empty()),
+        timesignature: Some("4/4".into()),
+        vocal_language: None,
+        duration: seconds,
+        seed: Some(seed),
+        model,
+        audio_path: audio_path.display().to_string(),
+        // Grid-fit resampled the audio, so any cached latent would describe
+        // different samples. Absent beats misleading.
+        latent_path: None,
+        created_at: now_secs(),
+        parent_id: None,
+        operation: Some(format!(
+            "loopforge {} {bpm:.0}bpm {bars}bars",
+            opts.engine
+        )),
+        favorite: false,
+        lyricist: None,
+        missing: false,
+    };
+    lib.insert(&track)?;
+    drop(lib);
+    let _ = app.emit("gen:done", json!({ "job_id": job_id, "track": track }));
+    Ok(track)
+}
+
 /// Kick off a generation. Returns immediately with a job id; progress arrives as
 /// `gen:stage`, and the run ends with `gen:done` or `gen:error`.
 #[tauri::command]
@@ -1950,6 +2179,7 @@ pub fn run() {
             engine_status,
             start_engine,
             generate,
+            generate_loop,
             list_tracks,
             set_favorite,
             rename_track,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Create from "./components/Create";
 import LibraryView from "./components/Library";
+import LoopForge from "./components/LoopForge";
 import PlayerBar from "./components/Player";
 import Setup from "./components/Setup";
 import {
@@ -19,7 +20,7 @@ import { usePlayer } from "./player";
 import { isDesktop } from "./preview";
 import type { EngineStatus, Persona, Playlist, Track, VideoSupport } from "./types";
 
-type Tab = "create" | "library";
+type Tab = "create" | "loops" | "library";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("create");
@@ -35,6 +36,7 @@ export default function App() {
   const announce = useAnnounce();
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({
     create: null,
+    loops: null,
     library: null,
   });
   // After a song lands we move keyboard focus to My songs, because Create
@@ -199,7 +201,7 @@ export default function App() {
     document.getElementById("panel-library")?.focus();
   }, [tab, tracks]);
 
-  const tabs: Tab[] = ["create", "library"];
+  const tabs: Tab[] = ["create", "loops", "library"];
 
   function onTabsKeyDown(e: KeyboardEvent) {
     const intent = listKeyIntent(e.key);
@@ -283,6 +285,19 @@ export default function App() {
           <button
             type="button"
             role="tab"
+            id="tab-loops"
+            className="tab"
+            ref={(el) => { tabRefs.current.loops = el; }}
+            aria-selected={tab === "loops"}
+            aria-controls="panel-loops"
+            tabIndex={tab === "loops" ? 0 : -1}
+            onClick={() => setTab("loops")}
+          >
+            Loops
+          </button>
+          <button
+            type="button"
+            role="tab"
             id="tab-library"
             className="tab"
             ref={(el) => { tabRefs.current.library = el; }}
@@ -337,6 +352,10 @@ export default function App() {
                 onPersonasChanged={refreshPersonas}
                 lyricWriter={status?.lyric_writer ?? null}
               />
+            </div>
+          ) : tab === "loops" ? (
+            <div role="tabpanel" id="panel-loops" aria-labelledby="tab-loops">
+              <LoopForge engineReady={!!ready} />
             </div>
           ) : (
             <div
