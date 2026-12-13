@@ -46,6 +46,10 @@ pub enum Tier {
     Standard,
     /// ~8 GB or more. Measured at 7048 MB peak on an RX 6650 XT.
     Best,
+    /// XL DiT pair at Q4_K_M (~3.0 GB each). The engine keeps one module
+    /// resident at a time, so this fits an 8 GB card; ACE-Step's own
+    /// PyTorch guidance (12 GB+ for XL) assumes everything resident.
+    Xl,
     /// XL DiT pair at Q8_0. The XL diffusion model is ~5.3 GB of weights on
     /// its own, so this wants a genuinely large card.
     Quality,
@@ -57,6 +61,7 @@ impl Tier {
             Tier::Light => "Light",
             Tier::Standard => "Standard",
             Tier::Best => "Best",
+            Tier::Xl => "XL",
             Tier::Quality => "Quality",
         }
     }
@@ -72,6 +77,12 @@ impl Tier {
             Tier::Best => {
                 "The best words and the fullest sound. Needs a graphics card with \
                            8 GB or more."
+            }
+            Tier::Xl => {
+                "The large sound model at a smaller quantisation, made for \
+                 8 GB graphics cards — fuller mixes than Best, at a similar \
+                 size on disk. Very long songs use more memory; if one ever \
+                 fails, Best is the safer set."
             }
             Tier::Quality => {
                 "The largest sound model Aria offers, for the fullest mixes. \
@@ -121,6 +132,15 @@ impl Tier {
             "972f91147a167f0c041f1b158d67985a82c0f6a852e68cdf70e46030cf08b1bc",
             "songwriter",
         );
+        // Q6_K 4B: ~1 GB lighter than Q8_0, which is headroom the XL tier
+        // spends on the bigger DiT instead. LM planning quality at Q6_K is
+        // effectively indistinguishable for codes/lyrics purposes.
+        let lm4b_q6 = mk(
+            "acestep-5Hz-lm-4B-Q6_K.gguf",
+            3_442_713_504,
+            "d39b8b5070fa617a0f57dcc26e710f8096a293c21721c5f714318bab7b40cfdb",
+            "songwriter",
+        );
         let turbo_q6 = mk(
             "acestep-v15-turbo-Q6_K.gguf",
             1_970_472_064,
@@ -151,10 +171,23 @@ impl Tier {
             "d7b06fadab214375ef5ebcfa44bf4a10489ea364b119f5b9ecbcd870408bdab9",
             "large detailed sound model",
         );
+        let xl_turbo_q4 = mk(
+            "acestep-v15-xl-turbo-Q4_K_M.gguf",
+            2_989_922_688,
+            "475e60e8644b1f91eebc0cd25f24c060bed06e64a862b4e60ffafe634c740478",
+            "large sound model",
+        );
+        let xl_sft_q4 = mk(
+            "acestep-v15-xl-sft-Q4_K_M.gguf",
+            2_989_922_656,
+            "fa144d3ea8a892a11a43753070e40bb2105c5bfddb57c99d542fda22297bb1b5",
+            "large detailed sound model",
+        );
         match self {
             Tier::Light => vec![vae, enc, lm06, turbo_q6],
             Tier::Standard => vec![vae, enc, lm17, turbo_q8, sft_q8],
             Tier::Best => vec![vae, enc, lm4b, turbo_q8, sft_q8],
+            Tier::Xl => vec![vae, enc, lm4b_q6, xl_turbo_q4, xl_sft_q4],
             Tier::Quality => vec![vae, enc, lm4b, xl_turbo_q8, xl_sft_q8],
         }
     }
@@ -174,7 +207,7 @@ pub fn suggested_tier() -> Tier {
     if let Some(mb) = detect_vram_mb() {
         return match mb {
             m if m >= 11_000 => Tier::Quality,
-            m if m >= 7800 => Tier::Best,
+            m if m >= 7800 => Tier::Xl,
             m if m >= 5600 => Tier::Standard,
             _ => Tier::Light,
         };
@@ -398,7 +431,13 @@ mod tests {
 
     #[test]
     fn every_tier_has_the_four_essential_parts() {
-        for tier in [Tier::Light, Tier::Standard, Tier::Best, Tier::Quality] {
+        for tier in [
+            Tier::Light,
+            Tier::Standard,
+            Tier::Best,
+            Tier::Xl,
+            Tier::Quality,
+        ] {
             let files = tier.files();
             assert!(
                 files.iter().any(|f| f.role == "decoder"),
@@ -429,6 +468,9 @@ mod tests {
         assert!(Tier::Light.total_bytes() < Tier::Standard.total_bytes());
         assert!(Tier::Standard.total_bytes() < Tier::Best.total_bytes());
         assert!(Tier::Best.total_bytes() < Tier::Quality.total_bytes());
+        // XL sits near Best on disk (Q4_K_M XL ≈ Q8_0 2B) but above Standard.
+        assert!(Tier::Standard.total_bytes() < Tier::Xl.total_bytes());
+        assert!(Tier::Xl.total_bytes() < Tier::Quality.total_bytes());
     }
 
     #[test]
@@ -436,7 +478,13 @@ mod tests {
         // The licence-first rule: nothing downloads before the user has seen
         // its size and licence, and nothing installs unless its SHA256
         // matches the pinned revision.
-        for tier in [Tier::Light, Tier::Standard, Tier::Best, Tier::Quality] {
+        for tier in [
+            Tier::Light,
+            Tier::Standard,
+            Tier::Best,
+            Tier::Xl,
+            Tier::Quality,
+        ] {
             for f in tier.files() {
                 assert_eq!(f.sha256.len(), 64, "{} checksum malformed", f.name);
                 assert!(

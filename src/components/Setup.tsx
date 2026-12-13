@@ -16,12 +16,13 @@ function gb(bytes: number): string {
   return g >= 1 ? `${g.toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
-const TIERS: Tier[] = ["light", "standard", "best", "quality"];
+const TIERS: Tier[] = ["light", "standard", "best", "xl", "quality"];
 
 const TIER_LABEL: Record<Tier, string> = {
   light: "Light",
   standard: "Standard",
   best: "Best",
+  xl: "XL",
   quality: "Quality",
 };
 

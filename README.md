@@ -82,7 +82,13 @@ SHA256-verified, with licence and size shown before anything downloads:
 | Light | 0.6B Q8 | Turbo Q6_K | ~3.9 GB | any GPU / CPU |
 | Standard | 1.7B Q8 | Turbo Q8 + SFT Q8 | ~8.2 GB | ~6 GB VRAM |
 | Best | 4B Q8 | Turbo Q8 + SFT Q8 | ~10.7 GB | ~8 GB VRAM |
+| XL | 4B Q6_K | XL Turbo Q4_K_M + XL SFT Q4_K_M | ~10.5 GB | ~8 GB VRAM |
 | Quality | 4B Q8 | XL Turbo Q8 + XL SFT Q8 | ~16.2 GB | ~12 GB VRAM |
+
+The XL tier puts the larger 4B-parameter sound model on an 8 GB card:
+acestep.cpp keeps one module resident at a time, so the Q4_K_M XL
+weights (~3 GB) fit where ACE-Step's PyTorch guidance would say no.
+See [docs/HARDWARE-OPTIMIZATION.md](docs/HARDWARE-OPTIMIZATION.md).
 
 All weights are MIT-licensed (ACE-Step 1.5). Timings measured on an RX
 6650 XT (PLAN.md phase 0): a 60-second song takes ~17 s on the fast path

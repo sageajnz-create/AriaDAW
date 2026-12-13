@@ -105,6 +105,8 @@ export const previewStatus: EngineStatus = {
     dit_sft: ["acestep-v15-sft-Q8_0.gguf"],
     dit_xl_turbo: [],
     dit_xl_sft: [],
+    dit_xl_base: [],
+    dit_sftturbo: [],
   },
   models_complete: true,
   supports_stems: true,

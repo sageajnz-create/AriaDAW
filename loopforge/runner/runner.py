@@ -264,10 +264,12 @@ def discover_models():
         return 3 if "-4B-" in n else 2 if "-1.7B-" in n else 1 if "-0.6B-" in n else 0
 
     lms = [n for n in names if "-lm-" in n]
-    turbos = sorted((n for n in names if "turbo" in n and "-xl-" not in n and "sft" not in n),
+    # sftturbo50 is a turbo-paced merge: count it with the fast family.
+    turbos = sorted((n for n in names if "turbo" in n and "-xl-" not in n),
                     key=_quant_rank, reverse=True)
     xl_turbos = sorted((n for n in names if "-xl-turbo" in n), key=_quant_rank, reverse=True)
-    sfts = sorted((n for n in names if "sft" in n or "base" in n), key=_quant_rank, reverse=True)
+    sfts = sorted((n for n in names if ("sft" in n or "base" in n) and "sftturbo" not in n),
+                  key=_quant_rank, reverse=True)
     lm = max(lms, key=lm_rank) if lms else None
     synth = (turbos or xl_turbos or sfts or [None])[0]
     return lm, synth
@@ -305,9 +307,11 @@ def generate_ace_step(req):
                f"Exactly {bars} bars at {bpm} BPM, instrumental, no vocals.")
     if req.get("negative"):
         caption += f" Avoid: {req['negative']}."
+    steps = 8 if "turbo" in synth_model else 50
+    shift = 1.0 if "shift1" in synth_model else 3.0 if "turbo" in synth_model else 1.0
     lm_req = {"lm_model": lm_model, "synth_model": synth_model, "caption": caption,
               "lyrics": "[Instrumental]", "duration": seconds,
-              "inference_steps": 8, "guidance_scale": 1.0, "shift": 3.0,
+              "inference_steps": steps, "guidance_scale": 1.0, "shift": shift,
               "peak_clip": 0, "lm_temperature": 0.45, "bpm": bpm,
               "use_cot_caption": False}
     key = req.get("keyscale") or req.get("key")

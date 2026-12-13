@@ -227,17 +227,23 @@ impl EnginePaths {
                 m.embedding.push(name);
             } else if name.starts_with("vae-") {
                 m.vae.push(name);
+            } else if name.contains("sftturbo50") {
+                // A weight merge of SFT into turbo that still runs at turbo
+                // step counts (upstream GGUF notes) — neither plain turbo
+                // nor plain sft, so it gets its own bucket. Checked first:
+                // "xl-sftturbo50" also contains "xl-sft".
+                m.dit_sftturbo.push(name);
             } else if name.contains("-xl-turbo") {
                 m.dit_xl_turbo.push(name);
+            } else if name.contains("-xl-base") {
+                m.dit_xl_base.push(name);
             } else if name.contains("-xl-sft") {
-                // Also catches xl-sftturbo50; ranking inside the bucket
-                // prefers the plain xl-sft (see preferred_best_dit).
                 m.dit_xl_sft.push(name);
             } else if name.contains("sft") || name.contains("base") {
-                // Before turbo: sftturbo50 belongs to the detailed family
-                // even though its name contains "turbo".
                 m.dit_sft.push(name);
             } else if name.contains("turbo") {
+                // Includes turbo-shift1/shift3/continuous; dit_preset()
+                // reads the shift back out of the filename.
                 m.dit_turbo.push(name);
             }
         }
@@ -254,8 +260,13 @@ pub struct AvailableModels {
     pub dit_sft: Vec<String>,
     /// XL turbo (fast, 8 steps).
     pub dit_xl_turbo: Vec<String>,
-    /// XL detailed models (xl-sft, xl-sftturbo50): stem-capable, 50 steps.
+    /// XL sft (50 steps, best generation quality).
     pub dit_xl_sft: Vec<String>,
+    /// XL base (50 steps; the only XL variant ACE-Step's own cards list
+    /// for extract/lego/complete).
+    pub dit_xl_base: Vec<String>,
+    /// sftturbo50 merges (2B and XL): turbo step count, SFT richness.
+    pub dit_sftturbo: Vec<String>,
 }
 
 impl AvailableModels {
@@ -279,23 +290,33 @@ impl AvailableModels {
     /// 2/3, the 1.7B in 0/3), and basic competence (one 1.7B run sang only
     /// "Hmmm"). It costs about 20s more per song.
     pub fn best_lm(&self) -> Option<String> {
-        self.lm.iter().max_by_key(|n| Self::lm_rank(n)).cloned()
+        self.lm
+            .iter()
+            .max_by_key(|n| (Self::lm_rank(n), Self::quant_rank(n)))
+            .cloned()
     }
 
     /// Smallest installed language model, for the fast path.
     pub fn fastest_lm(&self) -> Option<String> {
-        self.lm.iter().min_by_key(|n| Self::lm_rank(n)).cloned()
+        self.lm
+            .iter()
+            .min_by_key(|n| (Self::lm_rank(n), Self::quant_rank(n)))
+            .cloned()
     }
 
     pub fn is_complete(&self) -> bool {
         !self.lm.is_empty()
             && !self.embedding.is_empty()
             && !self.vae.is_empty()
-            && (!self.dit_turbo.is_empty() || !self.dit_xl_turbo.is_empty())
+            && (!self.dit_turbo.is_empty()
+                || !self.dit_xl_turbo.is_empty()
+                || !self.dit_sftturbo.is_empty())
     }
-    /// Stem separation, lego and complete need the SFT/base DiT; turbo can't do them.
+    /// Stem separation, lego and complete need a base/SFT DiT; turbo can't
+    /// do them. Mirrors `preferred_stem_dit` so the UI never offers what
+    /// the backend would refuse.
     pub fn supports_stems(&self) -> bool {
-        !self.dit_sft.is_empty() || !self.dit_xl_sft.is_empty()
+        self.preferred_stem_dit().is_some()
     }
 
     /// Quantisation rank: higher is closer to the original weights. Within a
@@ -324,29 +345,53 @@ impl AvailableModels {
             .cloned()
     }
 
-    /// The detailed (50-step) diffusion model to use for best quality and
-    /// stem work: XL sft first, then the standard sft, each at the best
-    /// quantisation present. `sftturbo50` ranks below the plain sft of the
-    /// same size class because its step/shift pairing is the turbo one.
+    /// The detailed (50-step) diffusion model for best-quality generation:
+    /// XL sft first (ACE-Step rates it "Very High"), then XL base, then the
+    /// standard sft/base — each at the best quantisation present.
     pub fn preferred_best_dit(&self) -> Option<String> {
-        fn rank(name: &str) -> (u8, u8) {
-            let plain = if name.contains("sftturbo50") { 0 } else { 1 };
-            (plain, AvailableModels::quant_rank(name))
-        }
-        self.dit_xl_sft
-            .iter()
-            .max_by_key(|n| rank(n))
-            .cloned()
+        Self::best_in(&self.dit_xl_sft)
+            .or_else(|| Self::best_in(&self.dit_xl_base))
             .or_else(|| Self::best_in(&self.dit_sft))
     }
 
-    /// The fast (8-step turbo) diffusion model: standard turbo first — XL is
-    /// the same step count on a bigger model, so it is slower, not faster.
+    /// The model for stem work (extract/lego/complete). ACE-Step's own
+    /// cards list only *base* variants for these tasks at XL size, while
+    /// acestep.cpp's compatibility table accepts base/SFT and Aria has
+    /// separated stems with the 2B sft in practice. So: XL base first,
+    /// then standard sft/base, then XL sft as the engine-table fallback.
+    /// sftturbo50 is deliberately excluded — it is a turbo-paced merge
+    /// and its stem behaviour is unverified.
+    pub fn preferred_stem_dit(&self) -> Option<String> {
+        Self::best_in(&self.dit_xl_base)
+            .or_else(|| Self::best_in(&self.dit_sft))
+            .or_else(|| Self::best_in(&self.dit_xl_sft))
+    }
+
+    /// The fast (8-step) diffusion model: plain turbo first — XL is the
+    /// same step count on a bigger model, so it is slower, not faster.
+    /// sftturbo50 is next (same step count, SFT richness merged in),
+    /// then XL turbo, then any detailed model as a last resort.
     pub fn preferred_fast_dit(&self) -> Option<String> {
         Self::best_in(&self.dit_turbo)
+            .or_else(|| Self::best_in(&self.dit_sftturbo))
             .or_else(|| Self::best_in(&self.dit_xl_turbo))
             .or_else(|| self.preferred_best_dit())
     }
+}
+
+/// (inference_steps, shift) for a DiT filename, from upstream's presets:
+/// turbo family = 8 steps at shift 3.0 (shift1/shift3 filenames override
+/// the shift the weights were trained with), base/SFT = 50 steps at 1.0.
+/// sftturbo50 runs at turbo steps despite the "50" in its name.
+pub fn dit_preset(name: &str) -> (u32, f64) {
+    let steps = if name.contains("turbo") { 8 } else { 50 };
+    let shift = if name.contains("shift1") || !name.contains("turbo") {
+        1.0
+    } else {
+        // Plain turbo, shift3 and continuous all take the turbo preset.
+        3.0
+    };
+    (steps, shift)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -849,11 +894,12 @@ mod tests {
             .unwrap();
 
         assert_eq!(found.dit_xl_turbo.len(), 2);
-        assert_eq!(found.dit_xl_sft.len(), 2);
-        // sftturbo50 (non-XL) is detailed family, not turbo, despite its name.
-        assert!(found.dit_sft.iter().any(|n| n.contains("sftturbo50")));
+        assert_eq!(found.dit_xl_sft.len(), 1);
+        // sftturbo50 (both sizes) has its own bucket: turbo-paced merges.
+        assert_eq!(found.dit_sftturbo.len(), 2);
         assert!(found.supports_stems());
-        // Best = plain xl-sft over xl-sftturbo50; fast = standard turbo.
+        // Best generation = xl-sft; stems fall back to xl-sft here because
+        // no xl-base/sft is installed in this fixture.
         assert_eq!(
             found.preferred_best_dit().unwrap(),
             "acestep-v15-xl-sft-Q8_0.gguf"
@@ -862,6 +908,12 @@ mod tests {
             found.preferred_fast_dit().unwrap(),
             "acestep-v15-turbo-Q8_0.gguf"
         );
+        // Presets follow upstream: sftturbo50 is 8 steps despite its name,
+        // shift filenames carry their trained shift.
+        assert_eq!(dit_preset("acestep-v15-sftturbo50-Q8_0.gguf"), (8, 3.0));
+        assert_eq!(dit_preset("acestep-v15-xl-sft-Q8_0.gguf"), (50, 1.0));
+        assert_eq!(dit_preset("acestep-v15-turbo-shift1-Q8_0.gguf"), (8, 1.0));
+        assert_eq!(dit_preset("acestep-v15-base-Q8_0.gguf"), (50, 1.0));
     }
 
     // Starting is what should fail when there's no engine — not startup, and

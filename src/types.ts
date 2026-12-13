@@ -74,6 +74,8 @@ export interface AvailableModels {
   dit_sft: string[];
   dit_xl_turbo: string[];
   dit_xl_sft: string[];
+  dit_xl_base: string[];
+  dit_sftturbo: string[];
 }
 
 export type EngineState = "stopped" | "starting" | "ready" | "crashed";
@@ -143,7 +145,7 @@ export interface StageEvent {
   detail: string;
 }
 
-export type Tier = "light" | "standard" | "best" | "quality";
+export type Tier = "light" | "standard" | "best" | "xl" | "quality";
 
 export interface SetupFile {
   name: string;

@@ -132,8 +132,10 @@ export const api = {
           ? "Works on almost any computer, including without a graphics card. Songs take longer and the words are simpler."
           : t === "best"
             ? "The best words and the fullest sound. Needs a graphics card with 8 GB or more."
-            : t === "quality"
-              ? "The largest sound model Aria offers. Needs a graphics card with 12 GB or more."
+            : t === "xl"
+              ? "The large sound model at a smaller quantisation, made for 8 GB graphics cards."
+              : t === "quality"
+                ? "The largest sound model Aria offers. Needs a graphics card with 12 GB or more."
               : "A good balance. Needs a graphics card with about 6 GB.",
         vram_mb: 8176,
         total_bytes: 8.5e9,

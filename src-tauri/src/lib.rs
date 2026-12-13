@@ -975,7 +975,7 @@ fn run_derive(
 
     let models = st.engine.lock().unwrap().paths.available_models()?;
     let dit = if op.needs_sft() {
-        models.preferred_best_dit().ok_or_else(|| {
+        models.preferred_stem_dit().ok_or_else(|| {
             anyhow::anyhow!("This needs the detailed sound model, which isn't installed yet.")
         })?
     } else {
@@ -983,8 +983,10 @@ fn run_derive(
             .preferred_fast_dit()
             .ok_or_else(|| anyhow::anyhow!("no diffusion model installed"))?
     };
-    // SFT-only tasks are 50-step; turbo tasks stay at 8.
-    let steps = if op.needs_sft() { 50 } else { 8 };
+    // Steps/shift come from the model's own preset (turbo = 8 steps,
+    // base/SFT = 50) rather than the operation, so a fallback model is
+    // still driven the way it was trained.
+    let (steps, shift) = engine::dit_preset(&dit);
 
     emit_stage(app, job_id, "rendering", &describe(&op));
 
@@ -995,7 +997,7 @@ fn run_derive(
         "lyrics": source.lyrics,
         "inference_steps": steps,
         "guidance_scale": 1.0,
-        "shift": if op.needs_sft() { 1.0 } else { 3.0 },
+        "shift": shift,
         "mp3_bitrate": 320,
         "peak_clip": 0,
         "audio_codes": "",
@@ -1268,15 +1270,16 @@ fn run_loop(
             caption.push_str(&format!(" Avoid: {}.", neg.trim()));
         }
 
+        let (loop_steps, loop_shift) = engine::dit_preset(&dit_model);
         let mut req = json!({
             "lm_model": lm_model,
             "synth_model": dit_model.clone(),
             "caption": caption,
             "lyrics": "[Instrumental]",
             "duration": seconds,
-            "inference_steps": 8,
+            "inference_steps": loop_steps,
             "guidance_scale": 1.0,
-            "shift": 3.0,
+            "shift": loop_shift,
             "mp3_bitrate": 320,
             "peak_clip": 0,
             "lm_temperature": 0.45,
@@ -1610,16 +1613,15 @@ fn attempt_generation(
     }
     .ok_or_else(|| anyhow::anyhow!("no language model installed"))?;
 
-    let (dit_model, steps, shift) = match (best_quality, models.preferred_best_dit()) {
-        (true, Some(sft)) => (sft.clone(), 50, 1.0),
-        _ => (
-            models
-                .preferred_fast_dit()
-                .ok_or_else(|| anyhow::anyhow!("no turbo model installed"))?,
-            8,
-            3.0,
-        ),
+    let dit_model = match (best_quality, models.preferred_best_dit()) {
+        (true, Some(sft)) => sft.clone(),
+        _ => models
+            .preferred_fast_dit()
+            .ok_or_else(|| anyhow::anyhow!("no turbo model installed"))?,
     };
+    // Steps/shift follow the chosen model's family (see dit_preset): a
+    // turbo-paced model at 50 steps would waste a minute, and vice versa.
+    let (steps, shift) = engine::dit_preset(&dit_model);
 
     // --- stage 1: musical metadata and audio codes --------------------------
     emit_stage(app, job_id, "composing", "Composing the music");
