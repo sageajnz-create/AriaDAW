@@ -162,6 +162,18 @@ class Handler(BaseHTTPRequestHandler):
         if entry is None:
             return self._send(400, {"error": f"unknown engine {engine}"})
         if entry["status"] != "ready":
+            if engine == "magenta" and req.get("dry_run"):
+                import magenta_adapter as mag
+                plan = mag.plan_loop(
+                    prompt=req.get("prompt", ""), vibe=req.get("vibe", "dub"),
+                    bpm=int(req.get("bpm", 90)), key=int(req.get("key", 9)),
+                    bars=int(req.get("bars", 4)), seed=int(req.get("seed", 1523)))
+                wav = mag.silent_wav(plan["seconds"])
+                return self._send(200, {
+                    "wav_base64": base64.b64encode(wav).decode(),
+                    "bpm": plan["bpm"], "bars": plan["bars"],
+                    "seconds": plan["seconds"], "engine": engine,
+                    "dry_run": True, "plan": plan})
             if engine == "ace-step" and req.get("dry_run"):
                 import ace_step_adapter as ace
                 plan = ace.plan_loop(
