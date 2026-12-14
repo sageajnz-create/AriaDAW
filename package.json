@@ -14,9 +14,9 @@
     "package:linux": "bash ./scripts/package.sh"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.13.0",
-    "@tauri-apps/plugin-dialog": "2.9.0",
-    "@tauri-apps/plugin-opener": "2.7.3",
+    "@tauri-apps/api": "2.11.1",
+    "@tauri-apps/plugin-dialog": "2.7.2",
+    "@tauri-apps/plugin-opener": "2.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

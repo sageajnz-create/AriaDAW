@@ -10,8 +10,13 @@ fn main() {
     // Disabling it costs a little compositing performance and costs us nothing
     // here, since this UI is text and a few controls. Only set when the user
     // hasn't expressed a preference.
+    //
+    // SAFETY: edition 2024 made `std::env::set_var` unsafe because mutating
+    // the environment races with other threads reading it. This runs at the
+    // very start of `main`, before `aria_lib::run()` spawns anything, so no
+    // other thread exists yet.
     #[cfg(target_os = "linux")]
-    {
+    unsafe {
         if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         }

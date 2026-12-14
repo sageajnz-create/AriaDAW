@@ -18,6 +18,12 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # protocol-asset lets the webview play audio files from the user's music folder.
+# Keep the @tauri-apps/* npm pins in package.json on the same
+# major.minor as the crates resolved in Cargo.lock (tauri 2.11,
+# plugin-dialog 2.7, plugin-opener 2.5): `tauri build` hard-fails on
+# a mismatch. PR #4 pinned the npm side to the latest 2.x without
+# moving the crates, which broke the linux-packages CI job. Bump
+# both sides together, with `cargo update` refreshing Cargo.lock.
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

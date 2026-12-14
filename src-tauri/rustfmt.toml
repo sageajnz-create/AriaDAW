@@ -1,0 +1,7 @@
+# The crate moved to edition 2024 in update slice 1 (PR #4). rustfmt
+# defaults its style edition to the crate edition, and the 2024 style
+# rules reformat existing code, which failed `cargo fmt --check` in CI
+# on both Windows and Ubuntu. Pin the style edition to 2021 so the
+# existing formatting stays canonical. Drop this pin when deliberately
+# reformatting the crate to the 2024 style.
+style_edition = "2021"
