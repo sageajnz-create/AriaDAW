@@ -1,5 +1,5 @@
-"""Magenta adapter tests: licence-first, no weights, exact-bar plan."""
-import base64, io, json, sys, threading, urllib.request, urllib.error, wave
+"""Magenta adapter tests: licence-first, Route A live path, honest absence."""
+import base64, io, json, math, os, struct, sys, threading, urllib.request, urllib.error, wave
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "runner"))
 import magenta_adapter as mag
@@ -12,9 +12,9 @@ assert plan["key"] == "B"
 assert "90 BPM" in plan["magenta_request"]["prompt"]
 assert plan["magenta_request"]["duration"] == plan["seconds"]
 assert "CC-BY-4.0" in plan["licence_gate"]["licence"]
-assert plan["licence_gate"]["download_gb"] == 2.26
+assert plan["licence_gate"]["download_gb"] == 1.235
+assert plan["licence_gate"]["size_bytes"] == 1326277984
 assert "Magenta" in plan["attribution"] and "CC-BY-4.0" in plan["attribution"]
-assert plan["weights_present"] is False  # nothing downloaded overnight
 
 wav = mag.silent_wav(plan["seconds"])
 with wave.open(io.BytesIO(wav)) as w:
@@ -23,13 +23,30 @@ with wave.open(io.BytesIO(wav)) as w:
 assert mag.plan_loop(bpm=999, bars=99)["bpm"] == 200
 assert mag.plan_loop(bpm=999, bars=99)["bars"] == 8
 
-for fn in (mag.download_model, mag.generate):
-    try:
-        fn(); raise AssertionError("must refuse without weights/go")
-    except NotImplementedError as e:
-        assert "CC-BY-4.0" in str(e)
+# download_model still refuses: no implicit downloads, ever
+try:
+    mag.download_model(); raise AssertionError("download_model must refuse")
+except NotImplementedError as e:
+    assert "CC-BY-4.0" in str(e)
 
-# runner contract: dry_run 200 with plan, real generate 501 licence-first
+# Absence honesty: point env at missing files, errors must name the piece
+os.environ["LOOPFORGE_MAGENTA_MODEL"] = "/nonexistent/magenta.gguf"
+os.environ["LOOPFORGE_AUDIOCPP_CLI"] = "/nonexistent/audiocpp_cli"
+assert mag.weights_present() is False and mag.binary_present() is False
+try:
+    mag.generate(); raise AssertionError("must refuse without weights")
+except NotImplementedError as e:
+    assert "weights not present" in str(e) and "CC-BY-4.0" in str(e)
+os.environ.pop("LOOPFORGE_MAGENTA_MODEL")
+if mag.weights_present():
+    os.environ["LOOPFORGE_AUDIOCPP_CLI"] = "/nonexistent/audiocpp_cli"
+    try:
+        mag.generate(); raise AssertionError("must refuse without binary")
+    except NotImplementedError as e:
+        assert "audio.cpp CLI not present" in str(e)
+    os.environ.pop("LOOPFORGE_AUDIOCPP_CLI")
+
+# runner contract: dry_run 200 with plan
 srv = ThreadingHTTPServer(("127.0.0.1", 0), runner.Handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -49,8 +66,36 @@ wav = base64.b64decode(body["wav_base64"])
 with wave.open(io.BytesIO(wav)) as w:
     assert abs(w.getnframes() / w.getframerate() - body["seconds"]) < 0.01
 
-code, body = post({"engine": "magenta", "prompt": "deep dub"})
-assert code == 501 and "CC-BY-4.0" in body["engine"]["licence"], body
-assert body["engine"]["size_gb"] == 2.26
+reg = json.loads((Path(__file__).parent.parent / "runner" / "registry.json").read_text())
+mag_entry = next(e for e in reg["engines"] if e["id"] == "magenta")
+assert mag_entry["size_gb"] == 1.235 and mag_entry["size_bytes"] == 1326277984
+assert "Route A" in mag_entry["download"]
+
+if mag.weights_present() and mag.binary_present():
+    # LIVE path: real generation through the runner, grid-fit exact.
+    # 1 bar @ 200 BPM = 1.2 s keeps CPU time down; duration is exact
+    # after grid-fit regardless of the model's raw chunk length.
+    code, body = post({"engine": "magenta", "prompt": "deep dub reggae",
+                       "bpm": 200, "bars": 1, "seed": 7})
+    assert code == 200 and body["dry_run"] is False, body
+    assert body["seconds"] == 1 * 4 * 60 / 200, body["seconds"]
+    wav = base64.b64decode(body["wav_base64"])
+    with wave.open(io.BytesIO(wav)) as w:
+        assert w.getframerate() == 48000 and w.getnchannels() == 2
+        n, ch = w.getnframes(), w.getnchannels()
+        raw = w.readframes(n)
+    samples = struct.unpack("<%dh" % (n * ch), raw)
+    rms = math.sqrt(sum(s * s for s in samples) / len(samples)) / 32767
+    peak = max(abs(s) for s in samples) / 32767
+    assert rms > 0.001 and peak > 0.01, (rms, peak)  # non-silent
+    assert body["grid_fit"]["frames"] == n
+    assert body["generation"]["generation_seconds"] > 0
+    print(f"LIVE magenta: rms={rms:.4f} peak={peak:.4f} "
+          f"gen={body['generation']['generation_seconds']}s")
+else:
+    # Absent case at runner level: precise 501, licence gate attached
+    code, body = post({"engine": "magenta", "prompt": "deep dub"})
+    assert code == 501 and "not present" in body["error"], body
+    assert "CC-BY-4.0" in body["licence_gate"]["licence"]
 
 print("ALL MAGENTA ADAPTER TESTS PASS")

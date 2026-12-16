@@ -11,16 +11,18 @@
   },
   {
    "best_at": "light, fast drafts, CPU-friendly",
-   "download": "licence CC-BY-4.0 verified 2026-12-17; official JAX set ~2.26 GB total (1.05 GB checkpoint + ~1.21 GB resources). audio.cpp GGUF Q8_0 single file is 1.24 GiB (third-party conversion). No download made; awaiting Sage's route decision \u2014 see docs/MAGENTA-RUNTIME-DECISION.md",
+   "download": "Route A chosen by Sage 2026-12-17: audio.cpp GGUF Q8_0 single file magenta-rt2-small-q8_0.gguf, 1,326,277,984 bytes (1.235 GiB), SHA256 0b09d7a32bbb0e389fc204dd7be996a5c908699db34fbf0b3eb42f27ae2d3d99, from huggingface.co/audio-cpp/Magenta-RealTime-2-GGUF (conversion of google/magenta-realtime-2). Runtime: audio.cpp v0.9.8-mr3-acemusic prebuilt binary (Apache-2.0), approved by Sage. Official JAX set (~2.26 GB) not used.",
    "id": "magenta",
    "licence": "CC-BY-4.0 (attribution required)",
    "name": "Magenta RealTime 2 Small",
    "ram_gb": 4,
-   "size_gb": 2.26,
-   "status": "slot",
-   "dry_run": true,
+   "size_gb": 1.235,
+   "status": "ready",
    "attribution": "Generated with Magenta RealTime 2 Small by Google Magenta, licensed under CC-BY-4.0.",
-   "size_note": "corrected 2026-12-17: earlier 1.3 GB figure matched only the third-party GGUF Q8_0 file, not the official set"
+   "size_note": "Route A supersedes the 2026-12-17 size correction: the GGUF file Sage approved is the shipped artefact",
+   "live": true,
+   "size_bytes": 1326277984,
+   "runtime": "audio.cpp v0.9.8-mr3-acemusic (Apache-2.0)"
   },
   {
    "best_at": "loops, samples, SFX",
