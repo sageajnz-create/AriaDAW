@@ -21,7 +21,7 @@ a conversion of google/magenta-realtime-2. Stored in models/
 Attribution (CC-BY-4.0): Magenta RealTime 2 Small by Google Magenta.
 audio.cpp inference code is Apache-2.0.
 """
-import io, os, struct, subprocess, tempfile, time, wave
+import io, os, struct, subprocess, sys, tempfile, time, wave
 from pathlib import Path
 
 SR = 44100  # plan maths rate; model output is 48 kHz stereo (grid-fit handles it)
@@ -29,7 +29,13 @@ MODEL_SR = 48000
 KEY_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 HERE = Path(__file__).resolve().parent
 DEFAULT_MODEL = HERE / "models" / "magenta-rt2-small-q8_0.gguf"
-DEFAULT_CLI = HERE / "bin" / "audiocpp" / "audiocpp_cli"
+DEFAULT_CLI = HERE / "bin" / "audiocpp" / (
+    "audiocpp_cli.exe" if sys.platform.startswith("win") else "audiocpp_cli")
+# Backends verified for this adapter's CLI shape. CPU is the proven
+# default; Vulkan is the RX 6650 XT path (Windows Vulkan-portable
+# build). Anything else must be verified before it is added here,
+# so a typo fails loudly instead of silently benchmarking CPU.
+BACKENDS = ("cpu", "vulkan")
 MODEL_SHA256 = "0b09d7a32bbb0e389fc204dd7be996a5c908699db34fbf0b3eb42f27ae2d3d99"
 MODEL_BYTES = 1326277984
 
@@ -73,6 +79,17 @@ def binary_present():
     return bool(p and p.exists() and os.access(p, os.X_OK))
 
 
+def backend():
+    """audio.cpp backend: LOOPFORGE_AUDIOCPP_BACKEND, default cpu."""
+    b = os.environ.get("LOOPFORGE_AUDIOCPP_BACKEND", "cpu").strip().lower()
+    if b not in BACKENDS:
+        raise ValueError(
+            "LOOPFORGE_AUDIOCPP_BACKEND=%r is not a verified backend "
+            "for this adapter (expected one of: %s)"
+            % (b, ", ".join(BACKENDS)))
+    return b
+
+
 def status():
     return {
         "engine": "magenta",
@@ -82,6 +99,7 @@ def status():
         "binary_present": binary_present(),
         "model_path": str(model_path()),
         "cli_path": str(cli_path()),
+        "backend": backend(),
         "licence_gate": LICENCE_GATE,
     }
 
@@ -157,6 +175,23 @@ def missing_piece():
     return None
 
 
+def build_cmd(plan, out_wav, seed=1523, temperature=1.3, top_k=40,
+              guidance_scale=3.0):
+    """The exact audio.cpp CLI invocation for a plan. Pure, so tests
+    can pin the backend flag without running inference."""
+    return [str(cli_path()),
+            "--model", str(model_path()),
+            "--family", "magenta_realtime_2",
+            "--task", "gen", "--backend", backend(),
+            "--text", plan["magenta_request"]["prompt"],
+            "--request-option", f"duration_sec={plan['seconds']}",
+            "--request-option", f"seed={int(seed)}",
+            "--request-option", f"temperature={temperature}",
+            "--request-option", f"top_k={int(top_k)}",
+            "--request-option", f"guidance_scale={guidance_scale}",
+            "--out", out_wav, "--metrics"]
+
+
 def generate(prompt="", vibe="dub", bpm=90, key=9, bars=4, seed=1523,
              temperature=1.3, top_k=40, guidance_scale=3.0):
     """Real inference via the audio.cpp CLI. Returns (wav_bytes, info)
@@ -169,17 +204,9 @@ def generate(prompt="", vibe="dub", bpm=90, key=9, bars=4, seed=1523,
                      bars=bars, seed=seed)
     with tempfile.TemporaryDirectory() as td:
         out_wav = str(Path(td) / "magenta.wav")
-        cmd = [str(cli_path()),
-               "--model", str(model_path()),
-               "--family", "magenta_realtime_2",
-               "--task", "gen", "--backend", "cpu",
-               "--text", plan["magenta_request"]["prompt"],
-               "--request-option", f"duration_sec={plan['seconds']}",
-               "--request-option", f"seed={int(seed)}",
-               "--request-option", f"temperature={temperature}",
-               "--request-option", f"top_k={int(top_k)}",
-               "--request-option", f"guidance_scale={guidance_scale}",
-               "--out", out_wav, "--metrics"]
+        cmd = build_cmd(plan, out_wav, seed=seed,
+                        temperature=temperature, top_k=top_k,
+                        guidance_scale=guidance_scale)
         t0 = time.time()
         r = subprocess.run(cmd, capture_output=True, text=True,
                            timeout=3600)
@@ -192,7 +219,7 @@ def generate(prompt="", vibe="dub", bpm=90, key=9, bars=4, seed=1523,
     info = {
         "plan": plan,
         "generation_seconds": round(wall, 2),
-        "backend": "cpu",
+        "backend": backend(),
         "runtime": LICENCE_GATE["runtime"],
         "attribution": LICENCE_GATE["attribution"],
     }
