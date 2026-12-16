@@ -13,7 +13,7 @@ import base64, hashlib, io, json, math, os, random, secrets, struct, sys, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 HERE = Path(__file__).resolve().parent
 REGISTRY = json.loads((HERE / "registry.json").read_text())
 SR = 44100
@@ -194,9 +194,13 @@ class Handler(BaseHTTPRequestHandler):
             key=int(req.get("key", 9)), bars=int(req.get("bars", 4)),
             seed=int(req.get("seed", 1523)), swing=int(req.get("swing", 12)),
             energy=int(req.get("energy", 60)))
+        from gridfit import grid_fit
+        wav, gf = grid_fit(wav, bpm=int(req.get("bpm", 82)),
+                           bars=int(req.get("bars", 4)))
         self._send(200, {"wav_base64": base64.b64encode(wav).decode(),
                          "bpm": req.get("bpm", 82), "bars": req.get("bars", 4),
-                         "seconds": round(dur, 3), "engine": engine})
+                         "seconds": round(dur, 3), "engine": engine,
+                         "grid_fit": gf})
 
 
 def main():

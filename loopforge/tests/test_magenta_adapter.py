@@ -12,7 +12,7 @@ assert plan["key"] == "B"
 assert "90 BPM" in plan["magenta_request"]["prompt"]
 assert plan["magenta_request"]["duration"] == plan["seconds"]
 assert "CC-BY-4.0" in plan["licence_gate"]["licence"]
-assert plan["licence_gate"]["download_gb"] == 1.3
+assert plan["licence_gate"]["download_gb"] == 2.26
 assert "Magenta" in plan["attribution"] and "CC-BY-4.0" in plan["attribution"]
 assert plan["weights_present"] is False  # nothing downloaded overnight
 
@@ -51,6 +51,6 @@ with wave.open(io.BytesIO(wav)) as w:
 
 code, body = post({"engine": "magenta", "prompt": "deep dub"})
 assert code == 501 and "CC-BY-4.0" in body["engine"]["licence"], body
-assert body["engine"]["size_gb"] == 1.3
+assert body["engine"]["size_gb"] == 2.26
 
 print("ALL MAGENTA ADAPTER TESTS PASS")

@@ -5,6 +5,18 @@
 # Model weights — never commit these.
 *.gguf
 *.safetensors
+*.onnx
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.tflite
+*.mlxfn
+loopforge/runner/models/
+engine/models/
+
+# LoopForge runner local auth token
+loopforge/runner/.token
 
 # Generated audio and user library
 /output/

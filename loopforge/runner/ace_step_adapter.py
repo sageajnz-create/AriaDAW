@@ -84,3 +84,86 @@ def download_model(*_args, **_kwargs):
     raise NotImplementedError(
         "ACE-Step download is stubbed in this spike; licence MIT, "
         "~6.2 GB, shown to user before any real download.")
+
+
+# --- Engine discovery (real wiring step 1, 2026-12-17) -------------
+# Mirrors Aria's EnginePaths discovery (src-tauri/src/engine.rs):
+# search order build-static/ace-server -> build/ace-server ->
+# ace-server, under <repo>/engine/acestep.cpp and its parent, plus
+# $LOOPFORGE_ACE_SERVER as an explicit override. Files containing
+# Aria's "aria-dev-placeholder" marker are rejected, as in Aria.
+import os
+from pathlib import Path
+
+ACE_PORT = 8422  # Aria's engine.rs port (PLAN.md's 8085 is stale)
+PLACEHOLDER = b"aria-dev-placeholder"
+
+
+def _repo_root():
+    return Path(__file__).resolve().parents[2]
+
+
+def find_ace_server():
+    """Return Path to a real ace-server binary, or None."""
+    override = os.environ.get("LOOPFORGE_ACE_SERVER", "")
+    candidates = []
+    if override:
+        candidates.append(Path(override))
+    root = _repo_root()
+    for base in (root / "engine" / "acestep.cpp", root / "engine"):
+        for sub in ("build-static", "build", ""):
+            candidates.append(base / sub / "ace-server")
+            candidates.append(base / sub / "ace-server.exe")
+    for c in candidates:
+        try:
+            if c.is_file() and PLACEHOLDER not in c.read_bytes()[:4096]:
+                return c
+        except OSError:
+            continue
+    return None
+
+
+def find_models_dir():
+    """Aria's models resolution: $ARIA_MODELS_DIR, else a populated
+    models/ beside the engine/repo. Returns Path or None."""
+    env = os.environ.get("ARIA_MODELS_DIR", "")
+    if env and Path(env).is_dir():
+        return Path(env)
+    root = _repo_root()
+    for cand in (root / "engine" / "acestep.cpp" / "models",
+                 root / "engine" / "models"):
+        if cand.is_dir() and any(cand.glob("*.gguf")):
+            return cand
+    return None
+
+
+def engine_status():
+    srv = find_ace_server()
+    models = find_models_dir()
+    ggufs = sorted(p.name for p in models.glob("*.gguf")) if models else []
+    return {
+        "engine": "ace-step",
+        "ace_server": str(srv) if srv else None,
+        "models_dir": str(models) if models else None,
+        "gguf_files": ggufs,
+        "port": ACE_PORT,
+        "ready": bool(srv and ggufs),
+        "missing": ([] if srv else ["ace-server binary (run Aria setup: scripts/setup.sh --engine)"])
+                   + ([] if ggufs else ["GGUF weights (Aria model manager / engine/fetch-models.sh, ~5.6 GB Standard set)"]),
+    }
+
+
+def generate(*_args, **_kwargs):
+    """Real inference: refuses with the precise blocker until the
+    engine binary and weights Aria already manages are present.
+    The /lm -> /synth client lands once they are (see fallback
+    scoping in docs/MAGENTA-RUNTIME-DECISION.md pass, 2026-12-17)."""
+    st = engine_status()
+    if not st["ready"]:
+        raise NotImplementedError(
+            "ACE-Step engine not ready: missing " + "; ".join(st["missing"])
+            + ". LoopForge reuses Aria's acestep.cpp path; it does not "
+              "download or build a second stack.")
+    raise NotImplementedError(
+        "ACE-Step engine and weights found, but the runner's "
+        "/lm -> /synth client is not wired yet; no inference run.")

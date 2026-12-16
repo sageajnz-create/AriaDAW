@@ -7,8 +7,11 @@ Wires the Magenta engine slot end to end behind the runner contract
   POST /generate {"engine":"magenta","dry_run":true} exercises the
   full pipe (plan + WAV shape) with zero model risk.
 - download_model() is stubbed and refuses: licence (CC-BY-4.0,
-  attribution required) and size (~1.3 GB) must be shown to Sage and
-  approved before any real download is ever wired.
+  attribution required) verified 2026-12-17, but the official JAX
+  download is ~2.26 GB total, not the ~1.3 GB first recorded (that
+  figure matches only the third-party audio.cpp GGUF Q8_0 file,
+  1.24 GiB). Sage's route decision is pending; see
+  docs/MAGENTA-RUNTIME-DECISION.md.
 - generate() refuses until weights are present locally AND a runtime
   route (audio.cpp / ONNX Runtime per spec) is chosen on Sage's AMD
   desktop; it never downloads implicitly and never phones home.
@@ -30,11 +33,13 @@ LICENCE_GATE = {
     "licence": "CC-BY-4.0 (attribution required)",
     "attribution": "Generated with Magenta RealTime 2 Small by Google "
                    "Magenta, licensed under CC-BY-4.0.",
-    "download_gb": 1.3,
+    "download_gb": 2.26,  # official JAX set; GGUF Q8_0 route is 1.24 GiB
     "ram_gb": 4,
-    "note": "Licence and size shown before any download. No weights "
-            "are downloaded by this adapter; download path is stubbed "
-            "pending Sage's explicit go.",
+    "note": "Licence CC-BY-4.0 verified 2026-12-17. Official JAX set "
+            "is ~2.26 GB; audio.cpp GGUF Q8_0 is 1.24 GiB (third-party "
+            "conversion). No weights are downloaded by this adapter; "
+            "download path is stubbed pending Sage's route decision "
+            "(docs/MAGENTA-RUNTIME-DECISION.md).",
 }
 
 
@@ -108,11 +113,12 @@ def silent_wav(seconds):
 
 def download_model(*_args, **_kwargs):
     """Stubbed on purpose: overnight build downloads nothing. Real
-    wiring needs Sage's go after seeing licence CC-BY-4.0 + ~1.3 GB,
+    wiring needs Sage's route decision (official JAX ~2.26 GB vs
+    audio.cpp GGUF 1.24 GiB) after the 2026-12-17 size correction,
     then resumable download with SHA256 via runner.download_model."""
     raise NotImplementedError(
         "Magenta download is stubbed; licence CC-BY-4.0 (attribution "
-        "required), ~1.3 GB, shown to user before any real download.")
+        "required); official set ~2.26 GB, GGUF route 1.24 GiB, shown to user before any real download.")
 
 
 def generate(*_args, **_kwargs):
@@ -121,7 +127,9 @@ def generate(*_args, **_kwargs):
     if not weights_present():
         raise NotImplementedError(
             "Magenta weights not present locally and download is "
-            "stubbed (CC-BY-4.0, ~1.3 GB). Use dry_run for the plan.")
+            "stubbed (CC-BY-4.0; official ~2.26 GB / GGUF 1.24 GiB, route decision pending). Use dry_run for the plan.")
     raise NotImplementedError(
-        "Magenta weights found but runtime route (audio.cpp / ONNX) "
-        "not wired yet; no inference run.")
+        "Magenta weights found but runtime route not wired yet; "
+        "chosen path is audio.cpp GGUF (Vulkan/CPU) with JAX-CPU "
+        "reference fallback, pending Sage's size/route decision "
+        "(docs/MAGENTA-RUNTIME-DECISION.md); no inference run.")
