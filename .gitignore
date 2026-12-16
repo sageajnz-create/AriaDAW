@@ -18,6 +18,9 @@ engine/models/
 # LoopForge runner local auth token
 loopforge/runner/.token
 
+# LoopForge runner local binaries (prebuilt audio.cpp) — never commit
+loopforge/runner/bin/
+
 # Generated audio and user library
 /output/
 *.wav

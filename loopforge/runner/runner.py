@@ -13,7 +13,7 @@ import base64, hashlib, io, json, math, os, random, secrets, struct, sys, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 HERE = Path(__file__).resolve().parent
 REGISTRY = json.loads((HERE / "registry.json").read_text())
 SR = 44100
@@ -161,7 +161,43 @@ class Handler(BaseHTTPRequestHandler):
         entry = next((e for e in REGISTRY["engines"] if e["id"] == engine), None)
         if entry is None:
             return self._send(400, {"error": f"unknown engine {engine}"})
-        if entry["status"] != "ready":
+        if entry["status"] != "ready" or engine == "magenta":
+            if engine == "magenta" and not req.get("dry_run"):
+                import magenta_adapter as mag
+                miss = mag.missing_piece()
+                if miss:
+                    return self._send(501, {
+                        "error": miss, "engine": entry,
+                        "licence_gate": mag.LICENCE_GATE})
+                try:
+                    raw, ginfo = mag.generate(
+                        prompt=req.get("prompt", ""),
+                        vibe=req.get("vibe", "dub"),
+                        bpm=int(req.get("bpm", 90)),
+                        key=int(req.get("key", 9)),
+                        bars=int(req.get("bars", 4)),
+                        seed=int(req.get("seed", 1523)),
+                        temperature=float(req.get("temperature", 1.3)),
+                        top_k=int(req.get("top_k", 40)),
+                        guidance_scale=float(req.get("guidance_scale", 3.0)))
+                except NotImplementedError as e:
+                    return self._send(501, {
+                        "error": str(e), "engine": entry,
+                        "licence_gate": mag.LICENCE_GATE})
+                except Exception as e:
+                    return self._send(500, {
+                        "error": f"magenta generation failed: {e}",
+                        "engine": entry})
+                from gridfit import grid_fit
+                wav, gf = grid_fit(raw, bpm=int(req.get("bpm", 90)),
+                                   bars=int(req.get("bars", 4)))
+                return self._send(200, {
+                    "wav_base64": base64.b64encode(wav).decode(),
+                    "bpm": ginfo["plan"]["bpm"],
+                    "bars": ginfo["plan"]["bars"],
+                    "seconds": gf["seconds"], "engine": engine,
+                    "dry_run": False, "plan": ginfo["plan"],
+                    "grid_fit": gf, "generation": ginfo})
             if engine == "magenta" and req.get("dry_run"):
                 import magenta_adapter as mag
                 plan = mag.plan_loop(
