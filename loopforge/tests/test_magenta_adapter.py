@@ -46,6 +46,23 @@ if mag.weights_present():
         assert "audio.cpp CLI not present" in str(e)
     os.environ.pop("LOOPFORGE_AUDIOCPP_CLI")
 
+# Backend selection: cpu default, vulkan opt-in, typos fail loudly.
+# build_cmd is pure, so this pins the flag without running inference.
+os.environ.pop("LOOPFORGE_AUDIOCPP_BACKEND", None)
+assert mag.backend() == "cpu"
+cmd = mag.build_cmd(plan, "out.wav")
+assert cmd[cmd.index("--backend") + 1] == "cpu", cmd
+os.environ["LOOPFORGE_AUDIOCPP_BACKEND"] = "vulkan"
+assert mag.backend() == "vulkan"
+cmd = mag.build_cmd(plan, "out.wav")
+assert cmd[cmd.index("--backend") + 1] == "vulkan", cmd
+os.environ["LOOPFORGE_AUDIOCPP_BACKEND"] = "vulcan"
+try:
+    mag.backend(); raise AssertionError("typo backend must refuse")
+except ValueError as e:
+    assert "vulcan" in str(e) and "vulkan" in str(e)
+os.environ.pop("LOOPFORGE_AUDIOCPP_BACKEND")
+
 # runner contract: dry_run 200 with plan
 srv = ThreadingHTTPServer(("127.0.0.1", 0), runner.Handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
